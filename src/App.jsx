@@ -1,0 +1,140 @@
+import { useState } from 'react';
+import AppShell from './components/layout/AppShell';
+
+import DashboardPage from './pages/Dashboard/DashboardPage';
+import ChartOfAccountsPage from './pages/ChartOfAccounts/ChartOfAccountsPage';
+import ChartOfStocksPage from './pages/ChartOfStocks/ChartOfStocksPage';
+import PaymentVoucherPage from './pages/PaymentVoucher/PaymentVoucherPage';
+import ReceiptVoucherPage from './pages/ReceiptVoucher/ReceiptVoucherPage';
+import JournalVoucherPage from './pages/JournalVoucher/JournalVoucherPage';
+import PurchaseInvoicePage from './pages/PurchaseInvoice/PurchaseInvoicePage';
+import SalesInvoicePage from './pages/SalesInvoice/SalesInvoicePage';
+import ReturnsPage from './pages/Returns/ReturnsPage';
+import StockQuantityReportPage from './pages/StockQuantityReport/StockQuantityReportPage';
+import InventoryReportsPage from './pages/InventoryReports/InventoryReportsPage';
+import GeneralLedgerPage from './pages/GeneralLedger/GeneralLedgerPage';
+import TrialBalancePage from './pages/TrialBalance/TrialBalancePage';
+import ProfitLossPage from './pages/ProfitLoss/ProfitLossPage';
+import BalanceSheetPage from './pages/BalanceSheet/BalanceSheetPage';
+import ReportsPage from './pages/Reports/ReportsPage';
+import SalesReportPage from './pages/SalesReport/SalesReportPage';
+import PurchaseReportPage from './pages/PurchaseReport/PurchaseReportPage';
+import UserRightsPage from './pages/UserRights/UserRightsPage';
+import BackupModal from './components/modals/BackupModal';
+
+export default function App() {
+  const [activeScreen, setActiveScreen] = useState('main');
+  const [navigationParams, setNavigationParams] = useState({});
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isBackupOpen, setIsBackupOpen] = useState(false);
+
+  const handleNavigate = (screenId, params = {}) => {
+    setActiveScreen(screenId);
+    setNavigationParams(params || {});
+    setIsMenuOpen(false);
+    window.scrollTo(0, 0);
+  };
+
+  const handleSave = () => {
+    setIsBackupOpen(true);
+  };
+
+  const renderScreen = () => {
+    switch (activeScreen) {
+      case 'main':
+        return <DashboardPage onNavigate={handleNavigate} />;
+      case 'coa':
+        return <ChartOfAccountsPage onNavigate={handleNavigate} />;
+      case 'stockids':
+        return <ChartOfStocksPage />;
+      case 'payment':
+        return (
+          <PaymentVoucherPage
+            targetVoucherNo={navigationParams.targetVoucherNo}
+            onSave={handleSave}
+          />
+        );
+      case 'receipt':
+        return (
+          <ReceiptVoucherPage
+            targetVoucherNo={navigationParams.targetVoucherNo}
+            onSave={handleSave}
+          />
+        );
+      case 'journal':
+        return (
+          <JournalVoucherPage
+            targetVoucherNo={navigationParams.targetVoucherNo}
+            onSave={handleSave}
+          />
+        );
+      case 'purchase':
+        return (
+          <PurchaseInvoicePage
+            targetVoucherNo={navigationParams.targetVoucherNo}
+            onSave={handleSave}
+          />
+        );
+      case 'sales':
+        return (
+          <SalesInvoicePage
+            targetVoucherNo={navigationParams.targetVoucherNo}
+            onSave={handleSave}
+          />
+        );
+      case 'returns':
+        return (
+          <ReturnsPage
+            targetVoucherNo={navigationParams.targetVoucherNo}
+            defaultTab={navigationParams.returnTab}
+            onSave={handleSave}
+          />
+        );
+      case 'inventory':
+      case 'stock_quantity_report':
+        return <StockQuantityReportPage onNavigate={handleNavigate} />;
+      case 'ledger':
+        return (
+          <GeneralLedgerPage
+            onNavigate={handleNavigate}
+            targetAccountId={navigationParams.targetAccountId}
+            targetFromDate={navigationParams.targetFromDate}
+            targetToDate={navigationParams.targetToDate}
+          />
+        );
+      case 'trial':
+        return <TrialBalancePage onNavigate={handleNavigate} />;
+      case 'pl':
+      case 'profit_loss':
+        return <ProfitLossPage onNavigate={handleNavigate} />;
+      case 'balance':
+      case 'balance_sheet':
+        return <BalanceSheetPage onNavigate={handleNavigate} />;
+      case 'reports':
+      case 'sales_report':
+        return <SalesReportPage onNavigate={handleNavigate} />;
+      case 'purchase_report':
+        return <PurchaseReportPage onNavigate={handleNavigate} />;
+      case 'users':
+        return <UserRightsPage />;
+      default:
+        return <DashboardPage onNavigate={handleNavigate} />;
+    }
+  };
+
+  return (
+    <AppShell
+      activeScreen={activeScreen}
+      onNavigate={handleNavigate}
+      onBackup={handleSave}
+      isMenuOpen={isMenuOpen}
+      setIsMenuOpen={setIsMenuOpen}
+    >
+      {renderScreen()}
+      <BackupModal
+        isOpen={isBackupOpen}
+        onClose={() => setIsBackupOpen(false)}
+      />
+    </AppShell>
+  );
+}
