@@ -96,7 +96,20 @@ export function getCashBankAccounts() {
 
 export function getCustomerAccounts() {
   const coa = loadCOAData();
-  return coa.transactionalAccounts.filter((t) => t.controlAccountId === '113' || (t.subTypeId === '11' && t.id.startsWith('113')));
+  // Find all control accounts that are under subType '11' (Current Assets) with accountTypeId '1' (Asset)
+  // whose name suggests receivables — this covers the seeded '113' and any user-created receivable controls.
+  const receivableControlIds = new Set(
+    coa.controlAccounts
+      .filter(
+        (c) =>
+          (c.subTypeId === '11' && c.accountTypeId === '1') &&
+          (c.id === '113' || c.name.toLowerCase().includes('receivable') || c.name.toLowerCase().includes('debtor'))
+      )
+      .map((c) => c.id)
+  );
+  // Always include '113' (Receivables Control) as the canonical customer control
+  receivableControlIds.add('113');
+  return coa.transactionalAccounts.filter((t) => receivableControlIds.has(t.controlAccountId));
 }
 
 export function getSupplierAccounts() {
@@ -106,7 +119,12 @@ export function getSupplierAccounts() {
 
 export function getPurchaseAccounts() {
   const coa = loadCOAData();
-  return coa.transactionalAccounts.filter((t) => t.id === '5210001' || (t.controlAccountId === '521' && t.id !== '5210002') || t.subTypeId === '52');
+  return coa.transactionalAccounts.filter(
+    (t) =>
+      (t.subTypeId === '52' || t.controlAccountId === '521') &&
+      !t.name.toLowerCase().includes('return') &&
+      t.id !== '5210002'
+  );
 }
 
 export function getPurchaseReturnAccounts() {
@@ -118,7 +136,12 @@ export function getPurchaseReturnAccounts() {
 
 export function getSalesAccounts() {
   const coa = loadCOAData();
-  return coa.transactionalAccounts.filter((t) => t.id === '4110001' || (t.controlAccountId === '411' && t.id !== '4110002') || t.accountTypeId === '4' || t.subTypeId === '41');
+  return coa.transactionalAccounts.filter(
+    (t) =>
+      (t.accountTypeId === '4' || t.subTypeId === '41' || t.controlAccountId === '411') &&
+      !t.name.toLowerCase().includes('return') &&
+      t.id !== '4110002'
+  );
 }
 
 export function getSalesReturnAccounts() {

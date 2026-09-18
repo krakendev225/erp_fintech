@@ -173,8 +173,8 @@ export function validateSalesInvoiceInput(invoiceInput, isEdit = false, currentV
     }
 
     const rate = parseFloat(line.rate);
-    if (isNaN(rate) || rate < 0) {
-      throw new Error(`Line ${i + 1}: Rate must be non-negative.`);
+    if (isNaN(rate) || rate <= 0) {
+      throw new Error(`Line ${i + 1}: Rate must be greater than 0.`);
     }
 
     const lineAmount = qty * rate;

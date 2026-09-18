@@ -175,8 +175,7 @@ export function calculateProfitAndLoss(coaData, ledgerEntries = [], fromDate = '
   incomeAccounts.forEach((acc) => {
     const isReturn =
       acc.name.toLowerCase().includes('return') ||
-      acc.id === '4110002' ||
-      acc.id.endsWith('0002');
+      acc.id === '4110002';
 
     const isSalesControl =
       acc.controlAccountId === '411' ||
@@ -240,7 +239,7 @@ export function calculateProfitAndLoss(coaData, ledgerEntries = [], fromDate = '
 
     const isPurchaseReturn =
       isPurchaseRelated &&
-      (acc.name.toLowerCase().includes('return') || acc.id === '5210002' || acc.id.endsWith('0002'));
+      (acc.name.toLowerCase().includes('return') || acc.id === '5210002');
 
     const periodDebit = acc.periodDebit;
     const periodCredit = acc.periodCredit;
@@ -366,6 +365,9 @@ export function calculateBalanceSheet(coaData, ledgerEntries = [], asAtDate = ''
   const equityGroups = {};
 
   allAccounts.forEach((acc) => {
+    // Only balance sheet account types belong here — skip Income (4) and Expense (5)
+    if (!['1', '2', '3'].includes(acc.accountTypeId)) return;
+
     // Cumulative balance up to asAtDate
     const cumDebit = acc.totalDebit;
     const cumCredit = acc.totalCredit;
