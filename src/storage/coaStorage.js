@@ -41,15 +41,24 @@ export const INITIAL_COA_DATA = {
 let memoryCoaCache = null;
 
 export function transformPostgresAccountsToCOATree(pgAccounts = []) {
+  let accountsArray = [];
+  if (Array.isArray(pgAccounts)) {
+    accountsArray = pgAccounts;
+  } else if (pgAccounts && Array.isArray(pgAccounts.data)) {
+    accountsArray = pgAccounts.data;
+  } else if (pgAccounts && Array.isArray(pgAccounts.accounts)) {
+    accountsArray = pgAccounts.accounts;
+  }
+
   const accountByPgId = new Map();
-  pgAccounts.forEach((acc) => accountByPgId.set(acc.id, acc));
+  accountsArray.forEach((acc) => accountByPgId.set(acc.id, acc));
 
   const accountTypes = [];
   const subTypes = [];
   const controlAccounts = [];
   const transactionalAccounts = [];
 
-  pgAccounts.forEach((acc) => {
+  accountsArray.forEach((acc) => {
     if (acc.level === 'TYPE') {
       accountTypes.push({
         id: acc.code,

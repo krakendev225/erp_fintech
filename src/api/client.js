@@ -48,7 +48,18 @@ async function refreshAccessToken() {
 }
 
 async function request(path, options = {}) {
-  const url = path.startsWith('http') ? path : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  let cleanPath = path;
+  if (!cleanPath.startsWith('http')) {
+    if (cleanPath.startsWith('/api/')) {
+      cleanPath = cleanPath.slice(4);
+    } else if (cleanPath.startsWith('api/')) {
+      cleanPath = cleanPath.slice(3);
+    }
+  }
+
+  const url = cleanPath.startsWith('http')
+    ? cleanPath
+    : `${API_BASE_URL}${cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`}`;
   
   const headers = {
     'Content-Type': 'application/json',

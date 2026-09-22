@@ -1,6 +1,7 @@
 export { apiClient, ApiError, setAccessToken, getAccessToken, setOnUnauthenticated } from './client.js';
 export { API_BASE_URL } from './config.js';
 export { authApi } from './auth.js';
+export { usersApi } from './users.js';
 export { accountsApi } from './accounts.js';
 export { vouchersApi } from './vouchers.js';
 export { ledgerApi } from './ledger.js';

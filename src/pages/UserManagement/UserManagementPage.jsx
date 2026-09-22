@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { UserPlus, Shield, Key, UserX, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { apiClient } from '../../api/client';
+import { usersApi } from '../../api/users';
 
 export default function UserManagementPage() {
   const { user: currentUser } = useAuth();
@@ -26,10 +26,9 @@ export default function UserManagementPage() {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const res = await apiClient.get('/api/users');
-      if (res && res.success) {
-        setUsers(res.data);
-      }
+      const res = await usersApi.getUsers();
+      const usersData = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : []);
+      setUsers(usersData);
     } catch (err) {
       setError(err.message || 'Failed to load user accounts.');
     } finally {
@@ -46,13 +45,12 @@ export default function UserManagementPage() {
     setError('');
     setSuccess('');
     try {
-      const res = await apiClient.post('/api/users', newUser);
-      if (res && res.success) {
-        setSuccess(`User account "${res.data.username}" created successfully.`);
-        setShowCreateModal(false);
-        setNewUser({ username: '', fullName: '', password: '', role: 'VIEWER' });
-        fetchUsers();
-      }
+      const res = await usersApi.createUser(newUser);
+      const createdUser = res && res.username ? res : (res && res.data ? res.data : {});
+      setSuccess(`User account "${createdUser.username || newUser.username}" created successfully.`);
+      setShowCreateModal(false);
+      setNewUser({ username: '', fullName: '', password: '', role: 'VIEWER' });
+      fetchUsers();
     } catch (err) {
       setError(err.message || 'Failed to create user account.');
     }
@@ -62,11 +60,9 @@ export default function UserManagementPage() {
     setError('');
     setSuccess('');
     try {
-      const res = await apiClient.patch(`/api/users/${userId}/role`, { role: newRole });
-      if (res && res.success) {
-        setSuccess(`Role for "${targetUsername}" updated to ${newRole}.`);
-        fetchUsers();
-      }
+      await usersApi.updateRole(userId, newRole);
+      setSuccess(`Role for "${targetUsername}" updated to ${newRole}.`);
+      fetchUsers();
     } catch (err) {
       setError(err.message || 'Failed to update user role.');
     }
@@ -79,11 +75,9 @@ export default function UserManagementPage() {
     setError('');
     setSuccess('');
     try {
-      const res = await apiClient.patch(`/api/users/${userId}/deactivate`);
-      if (res && res.success) {
-        setSuccess(`User account "${targetUsername}" deactivated.`);
-        fetchUsers();
-      }
+      await usersApi.deactivateUser(userId);
+      setSuccess(`User account "${targetUsername}" deactivated.`);
+      fetchUsers();
     } catch (err) {
       setError(err.message || 'Failed to deactivate user.');
     }
@@ -95,12 +89,10 @@ export default function UserManagementPage() {
     setError('');
     setSuccess('');
     try {
-      const res = await apiClient.patch(`/api/users/${resetModalUser.id}/password`, { newPassword });
-      if (res && res.success) {
-        setSuccess(res.message || `Password reset for user "${resetModalUser.username}".`);
-        setResetModalUser(null);
-        setNewPassword('');
-      }
+      await usersApi.resetPassword(resetModalUser.id, newPassword);
+      setSuccess(`Password reset for user "${resetModalUser.username}".`);
+      setResetModalUser(null);
+      setNewPassword('');
     } catch (err) {
       setError(err.message || 'Failed to reset password.');
     }

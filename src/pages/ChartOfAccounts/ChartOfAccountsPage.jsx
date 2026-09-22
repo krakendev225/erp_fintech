@@ -55,6 +55,19 @@ export default function ChartOfAccountsPage({ onNavigate }) {
       const tree = transformPostgresAccountsToCOATree(accountsList);
       setCoaData(tree);
       updateCOAMemoryCache(tree);
+
+      if (tree.accountTypes && tree.accountTypes.length > 0) {
+        setSelectedTypeId((prev) => (tree.accountTypes.some((t) => t.id === prev) ? prev : tree.accountTypes[0].id));
+      }
+      if (tree.subTypes && tree.subTypes.length > 0) {
+        setSelectedSubTypeId((prev) => (tree.subTypes.some((s) => s.id === prev) ? prev : tree.subTypes[0].id));
+      }
+      if (tree.controlAccounts && tree.controlAccounts.length > 0) {
+        setSelectedControlId((prev) => (tree.controlAccounts.some((c) => c.id === prev) ? prev : tree.controlAccounts[0].id));
+      }
+      if (tree.transactionalAccounts && tree.transactionalAccounts.length > 0) {
+        setSelectedTxnId((prev) => (tree.transactionalAccounts.some((t) => t.id === prev) ? prev : tree.transactionalAccounts[0].id));
+      }
     } catch (err) {
       console.error('Failed to load accounts from REST API:', err);
       setError(err.message || 'Failed to connect to PostgreSQL accounts API.');
