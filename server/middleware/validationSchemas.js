@@ -139,14 +139,13 @@ export const accountSchemas = {
       if (!['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'].includes(body.accountType)) {
         errors.push({ field: 'accountType', message: 'Invalid account type. Allowed: ASSET, LIABILITY, EQUITY, INCOME, EXPENSE.' });
       }
-      if (
-        !['TYPE', 'SUB_TYPE', 'CONTROL', 'TRANSACTIONAL'].includes(body.level) &&
-        ![1, 2, 3, 4, '1', '2', '3', '4'].includes(body.level)
-      ) {
-        errors.push({ field: 'level', message: 'Invalid account level.' });
+      if (!['CONTROL', 'TRANSACTIONAL'].includes(body.level)) {
+        errors.push({ field: 'level', message: 'Invalid account level. Database accounts must be CONTROL or TRANSACTIONAL.' });
       }
-      if (!['DEBIT', 'CREDIT'].includes(body.normalBalance)) {
-        errors.push({ field: 'normalBalance', message: 'Invalid normal balance. Must be DEBIT or CREDIT.' });
+      if (body.level === 'TRANSACTIONAL') {
+        if (!['DEBIT', 'CREDIT'].includes(body.normalBalance)) {
+          errors.push({ field: 'normalBalance', message: 'Invalid normal balance. Must be DEBIT or CREDIT.' });
+        }
       }
       return errors;
     },

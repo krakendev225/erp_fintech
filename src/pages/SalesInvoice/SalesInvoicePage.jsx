@@ -239,11 +239,30 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   // Action Handlers
   const handleSave = async () => {
     try {
+      const salesAcc = salesAccounts.find(
+        (a) => a.id === salesAccountId || a.pgId === salesAccountId || a.code === salesAccountId
+      );
+      const customerAcc = customerAccounts.find(
+        (a) => a.id === customerAccountId || a.pgId === customerAccountId || a.code === customerAccountId
+      );
+
+      const salesAccPgId = salesAcc?.pgId || (salesAccountId && salesAccountId.length > 20 ? salesAccountId : null);
+      const customerAccPgId = customerAcc?.pgId || (customerAccountId && customerAccountId.length > 20 ? customerAccountId : null);
+
+      if (!salesAccPgId) {
+        alert('Selected Sales Account does not have a valid PostgreSQL reference. Please select a valid account from Chart of Accounts.');
+        return;
+      }
+      if (!customerAccPgId) {
+        alert('Selected Customer Account does not have a valid PostgreSQL reference. Please select a valid account from Chart of Accounts.');
+        return;
+      }
+
       const payload = {
         voucherDate,
         dueDate,
-        salesAccountId,
-        customerAccountId,
+        salesAccountId: salesAccPgId,
+        customerAccountId: customerAccPgId,
         description,
         lines: lines.map((l) => ({
           itemId: l.itemId,

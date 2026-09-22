@@ -64,9 +64,13 @@ export default function ChartOfAccountsPage({ onNavigate }) {
       }
       if (tree.controlAccounts && tree.controlAccounts.length > 0) {
         setSelectedControlId((prev) => (tree.controlAccounts.some((c) => c.id === prev) ? prev : tree.controlAccounts[0].id));
+      } else {
+        setSelectedControlId(null);
       }
       if (tree.transactionalAccounts && tree.transactionalAccounts.length > 0) {
         setSelectedTxnId((prev) => (tree.transactionalAccounts.some((t) => t.id === prev) ? prev : tree.transactionalAccounts[0].id));
+      } else {
+        setSelectedTxnId(null);
       }
     } catch (err) {
       console.error('Failed to load accounts from REST API:', err);
@@ -248,9 +252,21 @@ export default function ChartOfAccountsPage({ onNavigate }) {
   };
 
   // CRUD Handlers
+  const handleAddControlAccount = () => {
+    if (!selectedSubTypeId) {
+      alert('Please select a Sub Type first to create a Control Account.');
+      return;
+    }
+    setFormMode('ADD_CONTROL');
+    setAccountName('');
+    setContactPerson('');
+    setPhoneNumber('');
+    setNicNtn('');
+  };
+
   const handleAddNewAccount = () => {
     if (!selectedControlId) {
-      alert('Please select a Control Account first to create an account.');
+      alert('Please select or create a Control Account first.');
       return;
     }
     setFormMode('ADD');
@@ -267,10 +283,37 @@ export default function ChartOfAccountsPage({ onNavigate }) {
       return;
     }
 
-    if (formMode === 'ADD') {
+    if (formMode === 'ADD_CONTROL') {
+      if (!selectedSubTypeId) {
+        alert('Please select a Sub Type first.');
+        return;
+      }
+      const newCode = generateNextControlCode(
+        selectedSubTypeId,
+        coaData.controlAccounts
+      );
+      const parentType = coaData.accountTypes.find((t) => t.id === selectedTypeId);
+      const accType = parentType?.accountType || 'ASSET';
+
+      try {
+        await accountsApi.createAccount({
+          code: newCode,
+          name: accountName.trim(),
+          level: 'CONTROL',
+          accountType: accType,
+          parentId: selectedSubTypeId,
+        });
+        await fetchAccounts();
+        setSelectedControlId(newCode);
+        setFormMode('VIEW');
+      } catch (err) {
+        console.error('Failed to create control account:', err);
+        alert(err.message || 'Failed to create control account in database.');
+      }
+    } else if (formMode === 'ADD') {
       const parentControl = coaData.controlAccounts.find((c) => c.id === selectedControlId);
       if (!parentControl || !parentControl.pgId) {
-        alert('Parent control account PostgreSQL reference not found.');
+        alert('Parent control account PostgreSQL reference not found. Please create a Control Account first.');
         return;
       }
       const newCode = generateNextTransactionalCode(
@@ -394,7 +437,12 @@ export default function ChartOfAccountsPage({ onNavigate }) {
 
   // Derive active account code badge
   const activeCodeDisplay =
-    formMode === 'ADD'
+    formMode === 'ADD_CONTROL'
+      ? generateNextControlCode(
+          selectedSubTypeId,
+          coaData.controlAccounts
+        )
+      : formMode === 'ADD'
       ? generateNextTransactionalCode(
           selectedControlId,
           coaData.transactionalAccounts
@@ -430,6 +478,20 @@ export default function ChartOfAccountsPage({ onNavigate }) {
           >
             <RotateCcw size={14} />
             <span>Refresh</span>
+          </button>
+
+          <button
+            className="btn light"
+            type="button"
+            onClick={handleAddControlAccount}
+            style={{
+              padding: '7px 12px',
+              fontSize: '12px',
+            }}
+            title="Create a new Control Account under selected Sub Type"
+          >
+            <Plus size={14} />
+            <span>New Control</span>
           </button>
 
           <button
@@ -512,7 +574,17 @@ export default function ChartOfAccountsPage({ onNavigate }) {
             </div>
             <div className="coa-column-body">
               {filteredControlAccounts.length === 0 ? (
-                <div className="coa-empty-column">No control accounts</div>
+                <div className="coa-empty-column" style={{ padding: '16px', textAlign: 'center' }}>
+                  <p style={{ marginBottom: '8px', color: '#88807B' }}>No control accounts</p>
+                  <button
+                    className="btn light"
+                    type="button"
+                    onClick={handleAddControlAccount}
+                    style={{ fontSize: '11px', padding: '4px 8px' }}
+                  >
+                    + Add Control
+                  </button>
+                </div>
               ) : (
                 filteredControlAccounts.map((ctrl) => (
                   <div
@@ -566,10 +638,10 @@ export default function ChartOfAccountsPage({ onNavigate }) {
             <div className="coa-detail-header-left">
               <span
                 className={`coa-code-pill ${
-                  formMode === 'ADD' ? 'new' : ''
+                  formMode === 'ADD' || formMode === 'ADD_CONTROL' ? 'new' : ''
                 }`}
               >
-                {formMode === 'ADD' ? 'NEW' : activeCodeDisplay}
+                {formMode === 'ADD_CONTROL' ? 'NEW CTRL' : formMode === 'ADD' ? 'NEW ACC' : activeCodeDisplay}
               </span>
               <div className="coa-breadcrumb-inline" title={`${currentType?.name || 'Asset'} › ${currentSubType?.name || 'Current Assets'} › ${currentControl?.name || 'Control Account'}`}>
                 <span>{currentType?.name || 'Asset'}</span>
@@ -609,7 +681,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 className="coa-action-icon-btn danger"
                 type="button"
                 onClick={handleDeleteAccount}
-                disabled={!selectedTxnId || formMode === 'ADD'}
+                disabled={!selectedTxnId || formMode === 'ADD' || formMode === 'ADD_CONTROL'}
                 title="Delete Account"
               >
                 <Trash2 size={13} />
@@ -624,11 +696,13 @@ export default function ChartOfAccountsPage({ onNavigate }) {
               <div className="coa-form-grid">
                 {/* Field 1: Account Title */}
                 <div className="full-width">
-                  <label className="coa-field-label">Account Name</label>
+                  <label className="coa-field-label">
+                    {formMode === 'ADD_CONTROL' ? 'Control Account Name' : 'Account Name'}
+                  </label>
                   <input
                     type="text"
                     className="coa-input"
-                    placeholder="e.g., Customer Receivables - Retail"
+                    placeholder={formMode === 'ADD_CONTROL' ? 'e.g., Receivables Control' : 'e.g., Customer Receivables - Retail'}
                     value={accountName}
                     onChange={(e) => setAccountName(e.target.value)}
                     disabled={formMode === 'VIEW'}
@@ -636,59 +710,66 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                   />
                 </div>
 
-                {/* Field 2: Control Account Association */}
+                {/* Field 2: Parent Association */}
                 <div className="full-width">
-                  <label className="coa-field-label">Parent Control Account</label>
+                  <label className="coa-field-label">
+                    {formMode === 'ADD_CONTROL' ? 'Parent Sub Type' : 'Parent Control Account'}
+                  </label>
                   <div className="coa-control-badge-select">
                     <span>
-                      {currentControl
-                        ? `${currentControl.id} - ${currentControl.name}`
-                        : 'No Control Account Selected'}
+                      {formMode === 'ADD_CONTROL'
+                        ? (currentSubType ? `${currentSubType.id} - ${currentSubType.name}` : 'No Sub Type Selected')
+                        : (currentControl ? `${currentControl.id} - ${currentControl.name}` : 'No Control Account Selected')}
                     </span>
                     <span style={{ fontSize: '11px', color: '#88807B' }}>
-                      Level 3 Control
+                      {formMode === 'ADD_CONTROL' ? 'Level 2 Sub Type' : 'Level 3 Control'}
                     </span>
                   </div>
                 </div>
 
-                {/* Field 3: Contact Person */}
-                <div>
-                  <label className="coa-field-label">Contact Person</label>
-                  <input
-                    type="text"
-                    className="coa-input"
-                    placeholder="Primary contact name"
-                    value={contactPerson}
-                    onChange={(e) => setContactPerson(e.target.value)}
-                    disabled={formMode === 'VIEW'}
-                  />
-                </div>
+                {/* Contact fields only for transactional accounts */}
+                {formMode !== 'ADD_CONTROL' && (
+                  <>
+                    {/* Field 3: Contact Person */}
+                    <div>
+                      <label className="coa-field-label">Contact Person</label>
+                      <input
+                        type="text"
+                        className="coa-input"
+                        placeholder="Primary contact name"
+                        value={contactPerson}
+                        onChange={(e) => setContactPerson(e.target.value)}
+                        disabled={formMode === 'VIEW'}
+                      />
+                    </div>
 
-                {/* Field 4: Phone Number */}
-                <div>
-                  <label className="coa-field-label">Phone Number</label>
-                  <input
-                    type="text"
-                    className="coa-input"
-                    placeholder="0300-1234567"
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value)}
-                    disabled={formMode === 'VIEW'}
-                  />
-                </div>
+                    {/* Field 4: Phone Number */}
+                    <div>
+                      <label className="coa-field-label">Phone Number</label>
+                      <input
+                        type="text"
+                        className="coa-input"
+                        placeholder="0300-1234567"
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        disabled={formMode === 'VIEW'}
+                      />
+                    </div>
 
-                {/* Field 5: Tax Identifiers */}
-                <div className="full-width">
-                  <label className="coa-field-label">CNIC / NTN Number</label>
-                  <input
-                    type="text"
-                    className="coa-input"
-                    placeholder="35201-XXXXXXX-X or NTN identifier"
-                    value={nicNtn}
-                    onChange={(e) => setNicNtn(e.target.value)}
-                    disabled={formMode === 'VIEW'}
-                  />
-                </div>
+                    {/* Field 5: Tax Identifiers */}
+                    <div className="full-width">
+                      <label className="coa-field-label">CNIC / NTN Number</label>
+                      <input
+                        type="text"
+                        className="coa-input"
+                        placeholder="35201-XXXXXXX-X or NTN identifier"
+                        value={nicNtn}
+                        onChange={(e) => setNicNtn(e.target.value)}
+                        disabled={formMode === 'VIEW'}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Field 6: Emphasized Current Net Ledger Balance */}

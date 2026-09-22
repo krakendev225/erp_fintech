@@ -2,6 +2,11 @@ import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
 import { getCustomerBalance, loadSalesInvoices } from '../../storage/salesInvoiceStorage.js';
 import {
+  getSalesReturnAccounts,
+  getCustomerAccounts,
+  getAllTransactionalAccounts,
+} from '../../storage/coaStorage.js';
+import {
   loadSalesReturns,
   syncSalesReturnsFromPostgres,
   getNextSalesReturnNumber,
@@ -239,11 +244,28 @@ export default function SalesReturnView({ targetVoucherNo }) {
         throw new Error(`Original Sales Invoice "${selectedInvoiceNo}" not found.`);
       }
 
+      const srAccs = getSalesReturnAccounts();
+      const allCOA = getAllTransactionalAccounts();
+      const targetSrAcc = srAccs.find((a) => a.pgId) || allCOA.find((a) => a.code === '4110002' && a.pgId) || allCOA.find((a) => a.pgId);
+      const srAccPgId = targetSrAcc?.pgId;
+
+      if (!srAccPgId) {
+        throw new Error('Sales Return Account PostgreSQL reference not found. Please create a Sales Return account in Chart of Accounts.');
+      }
+
+      const custAccs = getCustomerAccounts();
+      const targetCustAcc = custAccs.find((a) => a.id === origInvoice.customerAccountId || a.pgId === origInvoice.customerAccountId || a.code === origInvoice.customerAccountId) || allCOA.find((a) => a.id === origInvoice.customerAccountId || a.pgId === origInvoice.customerAccountId);
+      const custAccPgId = targetCustAcc?.pgId || (origInvoice.customerAccountId && origInvoice.customerAccountId.length > 20 ? origInvoice.customerAccountId : null);
+
+      if (!custAccPgId) {
+        throw new Error('Customer Account PostgreSQL reference not found. Please select a valid customer in Chart of Accounts.');
+      }
+
       const payload = {
-        returnDate,
+        returnDate: voucherDate,
         originalInvoiceId: origInvoice.id,
-        customerAccountId: origInvoice.customerAccountId,
-        salesReturnAccountId: '4110002', // Standard Sales Returns account
+        customerAccountId: custAccPgId,
+        salesReturnAccountId: srAccPgId,
         description,
         lines: activeLines.map((l) => ({
           originalInvoiceLineId: l.originalInvoiceLineId || l.id,

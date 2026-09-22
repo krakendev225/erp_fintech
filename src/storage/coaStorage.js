@@ -17,25 +17,8 @@ export const INITIAL_COA_DATA = {
     { id: '51', name: 'Operating Expenses', accountTypeId: '5' },
     { id: '52', name: 'Cost of Sales / Purchases', accountTypeId: '5' },
   ],
-  controlAccounts: [
-    { id: '111', name: 'Cash & Bank Control', subTypeId: '11', accountTypeId: '1' },
-    { id: '112', name: 'Inventory Control', subTypeId: '11', accountTypeId: '1' },
-    { id: '113', name: 'Receivables Control', subTypeId: '11', accountTypeId: '1' },
-    { id: '211', name: 'Payables Control', subTypeId: '21', accountTypeId: '2' },
-    { id: '311', name: 'Equity Control', subTypeId: '31', accountTypeId: '3' },
-    { id: '411', name: 'Sales Control', subTypeId: '41', accountTypeId: '4' },
-    { id: '511', name: 'General & Admin Expenses', subTypeId: '51', accountTypeId: '5' },
-    { id: '521', name: 'Purchases Control', subTypeId: '52', accountTypeId: '5' },
-  ],
-  transactionalAccounts: [
-    { id: '1110001', name: 'Cash in Hand', controlAccountId: '111', subTypeId: '11', accountTypeId: '1', contactPerson: '', mobile: '', nicNtn: '' },
-    { id: '1110002', name: 'Bank Account', controlAccountId: '111', subTypeId: '11', accountTypeId: '1', contactPerson: '', mobile: '', nicNtn: '' },
-    { id: '3110001', name: 'Owner / Directors Account', controlAccountId: '311', subTypeId: '31', accountTypeId: '3', contactPerson: '', mobile: '', nicNtn: '' },
-    { id: '4110001', name: 'Sales Account', controlAccountId: '411', subTypeId: '41', accountTypeId: '4', contactPerson: '', mobile: '', nicNtn: '' },
-    { id: '4110002', name: 'Sales Returns Account', controlAccountId: '411', subTypeId: '41', accountTypeId: '4', contactPerson: '', mobile: '', nicNtn: '' },
-    { id: '5210001', name: 'Purchases Account', controlAccountId: '521', subTypeId: '52', accountTypeId: '5', contactPerson: '', mobile: '', nicNtn: '' },
-    { id: '5210002', name: 'Purchase Returns Account', controlAccountId: '521', subTypeId: '52', accountTypeId: '5', contactPerson: '', mobile: '', nicNtn: '' },
-  ],
+  controlAccounts: [],
+  transactionalAccounts: [],
 };
 
 let memoryCoaCache = null;
@@ -87,7 +70,7 @@ export function transformPostgresAccountsToCOATree(pgAccounts = []) {
   // 1. Initialize with canonical structural definitions
   const typesMap = new Map(CANONICAL_ACCOUNT_TYPES.map((t) => [t.code, { ...t }]));
   const subTypesMap = new Map(CANONICAL_SUB_TYPES.map((st) => [st.code, { ...st }]));
-  const controlMap = new Map(CANONICAL_CONTROL_ACCOUNTS.map((c) => [c.code, { ...c }]));
+  const controlMap = new Map();
   const transactionalMap = new Map();
 
   // 2. Merge PostgreSQL accounts into tree structure
@@ -116,13 +99,11 @@ export function transformPostgresAccountsToCOATree(pgAccounts = []) {
         parentId: acc.parentId,
       });
     } else if (acc.level === 'CONTROL') {
-      const parentSub = accountByPgId.get(acc.parentId);
-      const parentSubCode = parentSub ? parentSub.code : acc.code.slice(0, 2);
-      const parentType = parentSub ? accountByPgId.get(parentSub.parentId) : null;
-      const parentTypeCode = parentType ? parentType.code : acc.code.slice(0, 1);
-      const existing = controlMap.get(acc.code) || {};
+      const parentSub = acc.parentId ? (subTypesMap.get(acc.parentId) || accountByPgId.get(acc.parentId)) : null;
+      const parentSubCode = parentSub ? (parentSub.code || parentSub.id) : acc.code.slice(0, 2);
+      const subTypeObj = subTypesMap.get(parentSubCode);
+      const parentTypeCode = subTypeObj ? subTypeObj.accountTypeId : acc.code.slice(0, 1);
       controlMap.set(acc.code, {
-        ...existing,
         id: acc.code,
         name: acc.name,
         subTypeId: parentSubCode,
@@ -134,10 +115,11 @@ export function transformPostgresAccountsToCOATree(pgAccounts = []) {
     } else if (acc.level === 'TRANSACTIONAL') {
       const parentCtrl = accountByPgId.get(acc.parentId);
       const parentCtrlCode = parentCtrl ? parentCtrl.code : acc.code.slice(0, 3);
-      const parentSub = parentCtrl ? accountByPgId.get(parentCtrl.parentId) : null;
-      const parentSubCode = parentSub ? parentSub.code : acc.code.slice(0, 2);
-      const parentType = parentSub ? accountByPgId.get(parentSub.parentId) : null;
-      const parentTypeCode = parentType ? parentType.code : acc.code.slice(0, 1);
+      const parentSubCode = parentCtrl
+        ? (parentCtrl.parentId && subTypesMap.has(parentCtrl.parentId) ? parentCtrl.parentId : parentCtrl.code.slice(0, 2))
+        : acc.code.slice(0, 2);
+      const subTypeObj = subTypesMap.get(parentSubCode);
+      const parentTypeCode = subTypeObj ? subTypeObj.accountTypeId : acc.code.slice(0, 1);
 
       transactionalMap.set(acc.code, {
         id: acc.code,
@@ -179,27 +161,7 @@ export function loadCOAData() {
     if (!raw) {
       return INITIAL_COA_DATA;
     }
-    const data = JSON.parse(raw);
-    let updated = false;
-    INITIAL_COA_DATA.transactionalAccounts.forEach((seedTxn) => {
-      if (!data.transactionalAccounts.some((t) => t.id === seedTxn.id)) {
-        data.transactionalAccounts.push(seedTxn);
-        updated = true;
-      }
-    });
-    INITIAL_COA_DATA.controlAccounts.forEach((seedCtrl) => {
-      if (!data.controlAccounts.some((c) => c.id === seedCtrl.id)) {
-        data.controlAccounts.push(seedCtrl);
-        updated = true;
-      }
-    });
-    INITIAL_COA_DATA.subTypes.forEach((seedSub) => {
-      if (!data.subTypes.some((s) => s.id === seedSub.id)) {
-        data.subTypes.push(seedSub);
-        updated = true;
-      }
-    });
-    return data;
+    return JSON.parse(raw);
   } catch (err) {
     console.error('Error loading COA data from localStorage:', err);
     return INITIAL_COA_DATA;

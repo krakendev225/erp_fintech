@@ -2,6 +2,11 @@ import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
 import { getSupplierBalance, loadPurchaseInvoices } from '../../storage/purchaseInvoiceStorage.js';
 import {
+  getPurchaseReturnAccounts,
+  getSupplierAccounts,
+  getAllTransactionalAccounts,
+} from '../../storage/coaStorage.js';
+import {
   loadPurchaseReturns,
   syncPurchaseReturnsFromPostgres,
   getNextPurchaseReturnNumber,
@@ -231,11 +236,28 @@ export default function PurchaseReturnView({ targetVoucherNo }) {
         throw new Error(`Original Purchase Invoice "${selectedInvoiceNo}" not found.`);
       }
 
+      const prAccs = getPurchaseReturnAccounts();
+      const allCOA = getAllTransactionalAccounts();
+      const targetPrAcc = prAccs.find((a) => a.pgId) || allCOA.find((a) => a.code === '5210002' && a.pgId) || allCOA.find((a) => a.pgId);
+      const prAccPgId = targetPrAcc?.pgId;
+
+      if (!prAccPgId) {
+        throw new Error('Purchase Return Account PostgreSQL reference not found. Please create a Purchase Return account in Chart of Accounts.');
+      }
+
+      const suppAccs = getSupplierAccounts();
+      const targetSuppAcc = suppAccs.find((a) => a.id === origInvoice.supplierAccountId || a.pgId === origInvoice.supplierAccountId || a.code === origInvoice.supplierAccountId) || allCOA.find((a) => a.id === origInvoice.supplierAccountId || a.pgId === origInvoice.supplierAccountId);
+      const suppAccPgId = targetSuppAcc?.pgId || (origInvoice.supplierAccountId && origInvoice.supplierAccountId.length > 20 ? origInvoice.supplierAccountId : null);
+
+      if (!suppAccPgId) {
+        throw new Error('Supplier Account PostgreSQL reference not found. Please select a valid supplier in Chart of Accounts.');
+      }
+
       const payload = {
-        returnDate,
+        returnDate: voucherDate,
         originalInvoiceId: origInvoice.id,
-        supplierAccountId: origInvoice.supplierAccountId,
-        purchaseReturnAccountId: '5210002', // Standard Purchase Returns account
+        supplierAccountId: suppAccPgId,
+        purchaseReturnAccountId: prAccPgId,
         description,
         lines: activeLines.map((l) => ({
           originalInvoiceLineId: l.originalInvoiceLineId || l.id,

@@ -233,12 +233,31 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   // Action Handlers
   const handleSave = async () => {
     try {
+      const purchaseAcc = purchaseAccounts.find(
+        (a) => a.id === purchaseAccountId || a.pgId === purchaseAccountId || a.code === purchaseAccountId
+      );
+      const supplierAcc = supplierAccounts.find(
+        (a) => a.id === supplierAccountId || a.pgId === supplierAccountId || a.code === supplierAccountId
+      );
+
+      const purchaseAccPgId = purchaseAcc?.pgId || (purchaseAccountId && purchaseAccountId.length > 20 ? purchaseAccountId : null);
+      const supplierAccPgId = supplierAcc?.pgId || (supplierAccountId && supplierAccountId.length > 20 ? supplierAccountId : null);
+
+      if (!purchaseAccPgId) {
+        alert('Selected Purchase Account does not have a valid PostgreSQL reference. Please select a valid account from Chart of Accounts.');
+        return;
+      }
+      if (!supplierAccPgId) {
+        alert('Selected Supplier Account does not have a valid PostgreSQL reference. Please select a valid account from Chart of Accounts.');
+        return;
+      }
+
       const payload = {
         voucherDate,
         dueDate,
         billNo,
-        purchaseAccountId,
-        supplierAccountId,
+        purchaseAccountId: purchaseAccPgId,
+        supplierAccountId: supplierAccPgId,
         description,
         lines: lines.map((l) => ({
           itemId: l.itemId,
