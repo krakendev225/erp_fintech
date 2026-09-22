@@ -20,30 +20,48 @@ export function saveStockSubCategories() {
   // PostgreSQL is the single source of truth
 }
 
-let memoryStockCache = null;
-let memoryMovementCache = null;
+const itemCategoryAssignments = new Map();
 
-export function transformPostgresStockToUI(pgItems = []) {
-  return pgItems.map((item) => ({
-    pgId: item.id,
-    id: item.itemCode,
-    itemCode: item.itemCode,
-    barcode: item.barcode || item.itemCode,
-    itemName: item.itemName,
-    unit: item.unit || 'Pcs',
-    purchaseRate: Number(item.purchaseRate) || 0,
-    saleRate: Number(item.saleRate) || 0,
-    openingQuantity: Number(item.openingQuantity) || 0,
-    openingRate: Number(item.openingRate) || 0,
-    reorderLevel: Number(item.reorderLevel) || 5,
-    isActive: item.isActive !== false,
-    categoryId: '1',
-    subCategoryId: '11',
-  }));
+export function setItemCategoryAssignment(itemCode, categoryId, subCategoryId) {
+  if (itemCode) {
+    itemCategoryAssignments.set(String(itemCode), {
+      categoryId: categoryId || '',
+      subCategoryId: subCategoryId || '',
+    });
+  }
 }
 
-export function syncStockFromPostgres(pgItems = []) {
-  const transformed = transformPostgresStockToUI(pgItems);
+export function getItemCategoryAssignment(itemCode) {
+  return itemCategoryAssignments.get(String(itemCode)) || null;
+}
+
+export function transformPostgresStockToUI(pgItems = [], defaultCategoryId = '', defaultSubCategoryId = '') {
+  return pgItems.map((item) => {
+    const assigned = getItemCategoryAssignment(item.itemCode);
+    const catId = item.categoryId || (assigned ? assigned.categoryId : defaultCategoryId);
+    const subCatId = item.subCategoryId || (assigned ? assigned.subCategoryId : defaultSubCategoryId);
+
+    return {
+      pgId: item.id,
+      id: item.itemCode,
+      itemCode: item.itemCode,
+      barcode: item.barcode || item.itemCode,
+      itemName: item.itemName,
+      unit: item.unit || 'Pcs',
+      purchaseRate: Number(item.purchaseRate) || 0,
+      saleRate: Number(item.saleRate) || 0,
+      openingQuantity: Number(item.openingQuantity) || 0,
+      openingRate: Number(item.openingRate) || 0,
+      reorderLevel: Number(item.reorderLevel) || 5,
+      isActive: item.isActive !== false,
+      categoryId: catId,
+      subCategoryId: subCatId,
+    };
+  });
+}
+
+export function syncStockFromPostgres(pgItems = [], defaultCategoryId = '', defaultSubCategoryId = '') {
+  const transformed = transformPostgresStockToUI(pgItems, defaultCategoryId, defaultSubCategoryId);
   memoryStockCache = transformed;
   return transformed;
 }

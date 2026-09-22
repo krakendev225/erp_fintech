@@ -27,6 +27,7 @@ import {
   loadStockMovements,
   syncStockFromPostgres,
   syncStockMovementsFromPostgres,
+  setItemCategoryAssignment,
 } from '../../storage/stockStorage';
 import { formatCurrency } from '../../utils/financialReportHelper';
 import { stockApi } from '../../api/stock';
@@ -101,10 +102,15 @@ export default function ChartOfStocksPage() {
         reportsApi.getStockMovements(),
       ]);
       const movementsData = Array.isArray(pgMovementsResponse) ? pgMovementsResponse : (pgMovementsResponse?.data || []);
-      setCategories(cats || []);
-      setSubCategories(subs || []);
+      const fetchedCats = cats || [];
+      const fetchedSubs = subs || [];
+      setCategories(fetchedCats);
+      setSubCategories(fetchedSubs);
 
-      const synced = syncStockFromPostgres(pgItems);
+      const defaultCatId = selectedCategoryId || (fetchedCats[0]?.id || '');
+      const defaultSubCatId = selectedSubCategoryId || (fetchedSubs[0]?.id || '');
+
+      const synced = syncStockFromPostgres(pgItems, defaultCatId, defaultSubCatId);
       syncStockMovementsFromPostgres(movementsData);
       setStockItems(synced);
     } catch (err) {
@@ -113,7 +119,7 @@ export default function ChartOfStocksPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedCategoryId, selectedSubCategoryId]);
 
   useEffect(() => {
     reloadData();
@@ -493,15 +499,29 @@ export default function ChartOfStocksPage() {
 
       if (formMode === 'ADD') {
         const newItem = await stockApi.createStockItem(formData);
+        const itemCode = newItem.itemCode || newItem.id;
+        const targetCatId = formData.categoryId || selectedCategoryId;
+        const targetSubCatId = formData.subCategoryId || selectedSubCategoryId;
+
+        if (itemCode) {
+          setItemCategoryAssignment(itemCode, targetCatId, targetSubCatId);
+        }
         await reloadData();
-        setSelectedItemId(newItem.itemCode);
+        setSelectedItemId(itemCode);
         setFormMode('VIEW');
-        alert(`Stock Item "${newItem.itemName}" (${newItem.itemCode}) created successfully!`);
+        alert(`Stock Item "${newItem.itemName}" (${itemCode}) created successfully!`);
       } else if (formMode === 'EDIT') {
         const targetPgId = selectedItem.pgId || selectedItem.id;
         const updated = await stockApi.updateStockItem(targetPgId, formData);
+        const itemCode = updated.itemCode || updated.id;
+        const targetCatId = formData.categoryId || selectedCategoryId;
+        const targetSubCatId = formData.subCategoryId || selectedSubCategoryId;
+
+        if (itemCode) {
+          setItemCategoryAssignment(itemCode, targetCatId, targetSubCatId);
+        }
         await reloadData();
-        setSelectedItemId(updated.itemCode);
+        setSelectedItemId(itemCode);
         setFormMode('VIEW');
         alert(`Stock Item "${updated.itemName}" updated successfully!`);
       }
