@@ -9,8 +9,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  SlidersHorizontal,
+  TrendingUp,
 } from 'lucide-react';
+import Panel from '../../components/ui/Panel';
 import { openingBalancesApi } from '../../api/openingBalances';
 import { formatCurrency } from '../../utils/financialReportHelper';
 
@@ -66,7 +67,7 @@ export default function OpeningBalancesPage() {
 
   // Handle local amount change
   const handleAmountChange = (accountId, field, value) => {
-    // Sanitize input
+    // Sanitize input to allow numbers and optional decimal point
     const cleanValue = value.replace(/[^0-9.]/g, '');
     setEditingEntries((prev) => ({
       ...prev,
@@ -113,7 +114,7 @@ export default function OpeningBalancesPage() {
     setSuccessMsg(null);
 
     if (!totals.isBalanced) {
-      setError(`Cannot save opening balances: Total Debits (${formatCurrency(totals.totalDebit)}) must equal Total Credits (${formatCurrency(totals.totalCredit)}). Imbalance: ${formatCurrency(totals.difference)}`);
+      setError(`Cannot save opening balances: Total Debits (Rs. ${formatCurrency(totals.totalDebit)}) must equal Total Credits (Rs. ${formatCurrency(totals.totalCredit)}). Imbalance difference: Rs. ${formatCurrency(totals.difference)}`);
       return;
     }
 
@@ -143,237 +144,471 @@ export default function OpeningBalancesPage() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      {/* Header & Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-700 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Scale className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
-            Opening Balances
-          </h1>
-          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-            Manage initial ledger opening balance snapshots for transactional accounts.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 shadow-sm">
-            <label htmlFor="effective-date-input" className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-              Effective Date:
-            </label>
-            <input
-              id="effective-date-input"
-              type="date"
-              value={effectiveDate}
-              onChange={(e) => setEffectiveDate(e.target.value)}
-              className="bg-transparent text-sm font-medium text-gray-900 dark:text-white focus:outline-none"
-            />
-          </div>
-
-          <button
-            onClick={fetchBalances}
-            disabled={loading}
-            className="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg border border-gray-300 dark:border-gray-600 transition"
-            title="Refresh Balances"
-          >
-            <RotateCcw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-
-          {isWritable && (
-            <button
-              onClick={handleSave}
-              disabled={saving || loading || !totals.isBalanced}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-white shadow transition ${
-                totals.isBalanced && !saving && !loading
-                  ? 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800'
-                  : 'bg-gray-400 cursor-not-allowed'
-              }`}
+    <section className="page active">
+      <Panel>
+        {/* Page Header & Controls Toolbar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '20px',
+            gap: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <h2
+              style={{
+                fontSize: '20px',
+                fontWeight: '700',
+                color: 'var(--text-heading)',
+                margin: 0,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+              }}
             >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save Balances
+              <Scale size={22} style={{ color: 'var(--primary)' }} />
+              Opening Balances
+            </h2>
+            <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
+              Manage initial ledger opening balance snapshots for transactional accounts.
+            </p>
+          </div>
+
+          {/* Top Horizontal Toolbar */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '4px 10px',
+                boxShadow: 'var(--shadow-subtle)',
+              }}
+            >
+              <label
+                htmlFor="effective-date-input"
+                style={{
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  color: 'var(--text-muted)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                Effective Date:
+              </label>
+              <input
+                id="effective-date-input"
+                type="date"
+                className="erp-filter-input"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '4px 0',
+                  fontSize: '12.5px',
+                  fontWeight: '600',
+                  color: 'var(--text-heading)',
+                  outline: 'none',
+                }}
+                value={effectiveDate}
+                onChange={(e) => setEffectiveDate(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="erp-btn-secondary"
+              onClick={fetchBalances}
+              disabled={loading}
+              title="Refresh Balances"
+              style={{ height: '36px', padding: '0 12px' }}
+            >
+              <RotateCcw size={15} className={loading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
             </button>
-          )}
-        </div>
-      </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-gray-800 p-5 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Total Debit Opening
-          </span>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">
-            {formatCurrency(totals.totalDebit)}
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-gray-800 p-5 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Total Credit Opening
-          </span>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">
-            {formatCurrency(totals.totalCredit)}
-          </div>
-        </div>
-
-        <div className={`p-5 rounded-xl border shadow-sm flex flex-col justify-between ${
-          totals.isBalanced
-            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
-            : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-300">
-              Imbalance Status
-            </span>
-            {totals.isBalanced ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/50 px-2.5 py-0.5 rounded-full">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Balanced
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/50 px-2.5 py-0.5 rounded-full">
-                <AlertTriangle className="w-3.5 h-3.5" /> Imbalanced
-              </span>
+            {isWritable && (
+              <button
+                type="button"
+                className="erp-btn-primary"
+                onClick={handleSave}
+                disabled={saving || loading || !totals.isBalanced}
+                style={{
+                  height: '36px',
+                  padding: '0 18px',
+                  opacity: totals.isBalanced && !saving && !loading ? 1 : 0.55,
+                  cursor: totals.isBalanced && !saving && !loading ? 'pointer' : 'not-allowed',
+                }}
+              >
+                {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                <span>Save Balances</span>
+              </button>
             )}
           </div>
-          <div className={`text-xl font-bold mt-2 ${
-            totals.isBalanced
-              ? 'text-emerald-700 dark:text-emerald-400'
-              : 'text-amber-700 dark:text-amber-400'
-          }`}>
-            {totals.isBalanced ? 'Debit === Credit' : `Difference: ${formatCurrency(totals.difference)}`}
+        </div>
+
+        {/* Summary KPI Cards Row */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '16px',
+            marginBottom: '20px',
+          }}
+        >
+          {/* Total Debit Opening */}
+          <div className="card kpi-card" style={{ minHeight: 'auto', padding: '16px 20px' }}>
+            <div className="kpi-card-header">
+              <span className="kpi-micro-label">Total Debit Opening</span>
+              <span className="kpi-icon-wrapper" style={{ color: '#2563EB' }}>
+                <TrendingUp size={18} />
+              </span>
+            </div>
+            <div className="kpi-value-row" style={{ marginBottom: '4px' }}>
+              <span className="kpi-prefix">Rs.</span>
+              <span className="kpi-value">{formatCurrency(totals.totalDebit)}</span>
+            </div>
+            <div className="kpi-footer">
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                Sum of all debit opening balances
+              </span>
+            </div>
+          </div>
+
+          {/* Total Credit Opening */}
+          <div className="card kpi-card" style={{ minHeight: 'auto', padding: '16px 20px' }}>
+            <div className="kpi-card-header">
+              <span className="kpi-micro-label">Total Credit Opening</span>
+              <span className="kpi-icon-wrapper" style={{ color: '#15803D' }}>
+                <TrendingUp size={18} />
+              </span>
+            </div>
+            <div className="kpi-value-row" style={{ marginBottom: '4px' }}>
+              <span className="kpi-prefix">Rs.</span>
+              <span className="kpi-value">{formatCurrency(totals.totalCredit)}</span>
+            </div>
+            <div className="kpi-footer">
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                Sum of all credit opening balances
+              </span>
+            </div>
+          </div>
+
+          {/* Imbalance Status Card */}
+          <div
+            className="card kpi-card"
+            style={{
+              minHeight: 'auto',
+              padding: '16px 20px',
+              background: totals.isBalanced ? '#ECFDF5' : '#FEF2F2',
+              borderColor: totals.isBalanced ? '#A7F3D0' : '#FECACA',
+            }}
+          >
+            <div className="kpi-card-header">
+              <span
+                className="kpi-micro-label"
+                style={{ color: totals.isBalanced ? '#166534' : '#991B1B' }}
+              >
+                Imbalance Status
+              </span>
+              {totals.isBalanced ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '11.5px',
+                    fontWeight: '700',
+                    color: '#15803D',
+                    background: '#FFFFFF',
+                    padding: '2px 8px',
+                    borderRadius: '12px',
+                    border: '1px solid #A7F3D0',
+                  }}
+                >
+                  <CheckCircle2 size={13} /> ✓ Balanced
+                </span>
+              ) : (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '11.5px',
+                    fontWeight: '700',
+                    color: '#DC2626',
+                    background: '#FFFFFF',
+                    padding: '2px 8px',
+                    borderRadius: '12px',
+                    border: '1px solid #FECACA',
+                  }}
+                >
+                  <AlertTriangle size={13} /> ! Unbalanced
+                </span>
+              )}
+            </div>
+            <div className="kpi-value-row" style={{ marginBottom: '4px' }}>
+              {totals.isBalanced ? (
+                <span className="kpi-value" style={{ fontSize: '18px', color: '#15803D' }}>
+                  ✓ Balanced
+                </span>
+              ) : (
+                <>
+                  <span className="kpi-prefix" style={{ color: '#DC2626' }}>Diff: Rs.</span>
+                  <span className="kpi-value" style={{ fontSize: '18px', color: '#DC2626' }}>
+                    {formatCurrency(totals.difference)}
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="kpi-footer">
+              <span
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: '500',
+                  color: totals.isBalanced ? '#166534' : '#991B1B',
+                }}
+              >
+                {totals.isBalanced
+                  ? 'Debit and credit totals are balanced.'
+                  : `Difference: Rs. ${formatCurrency(totals.difference)}`}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Notifications */}
-      {error && (
-        <div className="p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-3 text-red-800 dark:text-red-300">
-          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          <div className="text-sm font-medium flex-1">{error}</div>
-          <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 font-bold">×</button>
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 rounded-lg flex items-start gap-3 text-emerald-800 dark:text-emerald-300">
-          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-          <div className="text-sm font-medium flex-1">{successMsg}</div>
-          <button onClick={() => setSuccessMsg(null)} className="text-emerald-500 hover:text-emerald-700 font-bold">×</button>
-        </div>
-      )}
-
-      {/* Filter Tabs & Search */}
-      <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-          <SlidersHorizontal className="w-4 h-4 text-gray-500 shrink-0 mr-1" />
-          {ACCOUNT_TYPES.map((type) => (
+        {/* Notifications & Error Alerts */}
+        {error && (
+          <div
+            className="erp-tip-banner"
+            style={{
+              background: 'var(--danger-bg)',
+              borderColor: 'var(--danger-border)',
+              color: 'var(--danger)',
+              marginBottom: '16px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertCircle size={16} />
+              <span>{error}</span>
+            </div>
             <button
-              key={type}
-              onClick={() => setSelectedType(type)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
-                selectedType === type
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-              }`}
+              type="button"
+              onClick={() => setError(null)}
+              style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: '700' }}
             >
-              {type}
+              ×
             </button>
-          ))}
-        </div>
-
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search account by code or name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </div>
-      </div>
-
-      {/* Accounts Table */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center p-12 text-gray-500 dark:text-gray-400 gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-            Loading accounts and opening balances...
-          </div>
-        ) : filteredAccounts.length === 0 ? (
-          <div className="p-12 text-center text-gray-500 dark:text-gray-400">
-            No transactional accounts match the selected criteria.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <th className="py-3 px-4">Account Code</th>
-                  <th className="py-3 px-4">Account Name</th>
-                  <th className="py-3 px-4">Type</th>
-                  <th className="py-3 px-4">Normal Balance</th>
-                  <th className="py-3 px-4 w-44 text-right">Debit Opening</th>
-                  <th className="py-3 px-4 w-44 text-right">Credit Opening</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-sm">
-                {filteredAccounts.map((acc) => {
-                  const entry = editingEntries[acc.accountId] || { debit: '0', credit: '0' };
-                  return (
-                    <tr key={acc.accountId} className="hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition">
-                      <td className="py-3 px-4 font-mono font-medium text-indigo-600 dark:text-indigo-400">
-                        {acc.accountCode}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-gray-900 dark:text-white">
-                        {acc.accountName}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
-                          {acc.accountType}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
-                        {acc.normalBalance}
-                      </td>
-                      <td className="py-2 px-4 text-right">
-                        {isWritable ? (
-                          <input
-                            type="text"
-                            value={entry.debit}
-                            onChange={(e) => handleAmountChange(acc.accountId, 'debit', e.target.value)}
-                            placeholder="0.00"
-                            className="w-full text-right px-3 py-1.5 bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-md text-gray-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                          />
-                        ) : (
-                          <span className="font-mono text-gray-900 dark:text-white">
-                            {formatCurrency(parseFloat(entry.debit) || 0)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-4 text-right">
-                        {isWritable ? (
-                          <input
-                            type="text"
-                            value={entry.credit}
-                            onChange={(e) => handleAmountChange(acc.accountId, 'credit', e.target.value)}
-                            placeholder="0.00"
-                            className="w-full text-right px-3 py-1.5 bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-md text-gray-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                          />
-                        ) : (
-                          <span className="font-mono text-gray-900 dark:text-white">
-                            {formatCurrency(parseFloat(entry.credit) || 0)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           </div>
         )}
-      </div>
-    </div>
+
+        {successMsg && (
+          <div
+            className="erp-tip-banner"
+            style={{
+              background: 'var(--success-bg)',
+              borderColor: 'var(--success-border)',
+              color: 'var(--success)',
+              marginBottom: '16px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CheckCircle2 size={16} />
+              <span>{successMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessMsg(null)}
+              style={{ background: 'none', border: 'none', color: 'var(--success)', cursor: 'pointer', fontWeight: '700' }}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Filter Bar: Segmented Account Type Buttons & Search */}
+        <div
+          className="erp-filter-bar"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexWrap: 'wrap',
+            padding: '12px 16px',
+            marginBottom: '20px',
+          }}
+        >
+          {/* Account Type Filters */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: '600',
+                color: 'var(--text-muted)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                marginRight: '6px',
+              }}
+            >
+              Account Type:
+            </span>
+            {ACCOUNT_TYPES.map((type) => {
+              const isActive = selectedType === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setSelectedType(type)}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 'var(--radius-md)',
+                    fontSize: '12px',
+                    fontWeight: isActive ? '700' : '500',
+                    background: isActive ? 'var(--primary)' : 'var(--bg-subtle)',
+                    color: isActive ? '#FFFFFF' : 'var(--text-body)',
+                    border: isActive ? '1px solid var(--primary)' : '1px solid var(--border-subtle)',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {type}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Search Box */}
+          <div className="coa-search-wrap" style={{ minWidth: '240px', maxWidth: '340px' }}>
+            <Search size={15} className="coa-search-icon" />
+            <input
+              type="text"
+              className="coa-search-input"
+              placeholder="Search accounts by code or name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Transactional Accounts Grid Table */}
+        <div className="tablewrap">
+          {loading ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '48px',
+                color: 'var(--text-muted)',
+                gap: '10px',
+              }}
+            >
+              <Loader2 size={20} className="animate-spin" style={{ color: 'var(--primary)' }} />
+              <span>Loading accounts and opening balances...</span>
+            </div>
+          ) : (
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th style={{ width: '15%' }}>Account Code</th>
+                  <th style={{ width: '33%' }}>Account Name</th>
+                  <th style={{ width: '12%' }}>Type</th>
+                  <th style={{ width: '12%' }}>Normal Balance</th>
+                  <th style={{ width: '14%', textAlign: 'right' }}>Debit Opening</th>
+                  <th style={{ width: '14%', textAlign: 'right' }}>Credit Opening</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAccounts.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan="6"
+                      style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}
+                    >
+                      No transactional accounts match the selected criteria.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAccounts.map((acc) => {
+                    const entry = editingEntries[acc.accountId] || { debit: '0', credit: '0' };
+
+                    return (
+                      <tr key={acc.accountId}>
+                        <td style={{ fontFamily: 'monospace', fontWeight: '600', color: 'var(--primary)' }}>
+                          {acc.accountCode}
+                        </td>
+                        <td style={{ fontWeight: '500', color: 'var(--text-heading)' }}>
+                          {acc.accountName}
+                        </td>
+                        <td>
+                          <span className="erp-type-badge">{acc.accountType}</span>
+                        </td>
+                        <td style={{ fontSize: '11.5px', fontWeight: '600', color: 'var(--text-muted)' }}>
+                          {acc.normalBalance}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {isWritable ? (
+                            <input
+                              type="text"
+                              className="erp-filter-input num-cell"
+                              style={{
+                                textAlign: 'right',
+                                width: '120px',
+                                padding: '4px 8px',
+                                fontSize: '12.5px',
+                                fontFamily: 'monospace',
+                                marginLeft: 'auto',
+                              }}
+                              value={entry.debit}
+                              onChange={(e) => handleAmountChange(acc.accountId, 'debit', e.target.value)}
+                              placeholder="0.00"
+                            />
+                          ) : (
+                            <span style={{ fontFamily: 'monospace', fontWeight: '600', color: 'var(--text-heading)' }}>
+                              {formatCurrency(parseFloat(entry.debit) || 0)}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {isWritable ? (
+                            <input
+                              type="text"
+                              className="erp-filter-input num-cell"
+                              style={{
+                                textAlign: 'right',
+                                width: '120px',
+                                padding: '4px 8px',
+                                fontSize: '12.5px',
+                                fontFamily: 'monospace',
+                                marginLeft: 'auto',
+                              }}
+                              value={entry.credit}
+                              onChange={(e) => handleAmountChange(acc.accountId, 'credit', e.target.value)}
+                              placeholder="0.00"
+                            />
+                          ) : (
+                            <span style={{ fontFamily: 'monospace', fontWeight: '600', color: 'var(--text-heading)' }}>
+                              {formatCurrency(parseFloat(entry.credit) || 0)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </Panel>
+    </section>
   );
 }
