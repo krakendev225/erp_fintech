@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { loadCOAData } from '../../storage/coaStorage.js';
-import { loadLedger } from '../../storage/voucherStorage.js';
+import { transformPostgresAccountsToCOATree } from '../../storage/coaStorage.js';
+import { reportsApi } from '../../api/reports.js';
 import {
   getLevel3TrialBalance,
   getLevel4TrialBalance,
@@ -27,9 +27,22 @@ export default function TrialBalancePage({ onNavigate }) {
   const [ledgerData, setLedgerData] = useState([]);
   const [selectedRowId, setSelectedRowId] = useState(null);
 
+  const loadData = async () => {
+    try {
+      const [pgAccounts, ledgerEntries] = await Promise.all([
+        reportsApi.getAccounts(),
+        reportsApi.getAllLedgerEntries(),
+      ]);
+      const coaTree = transformPostgresAccountsToCOATree(pgAccounts || []);
+      setCoaData(coaTree);
+      setLedgerData(ledgerEntries || []);
+    } catch (err) {
+      console.error('Error loading Trial Balance data from PostgreSQL:', err);
+    }
+  };
+
   useEffect(() => {
-    setCoaData(loadCOAData());
-    setLedgerData(loadLedger());
+    loadData();
   }, []);
 
   const handleDisplay = () => {
@@ -42,8 +55,7 @@ export default function TrialBalancePage({ onNavigate }) {
       fromDate,
       toDate,
     });
-    setCoaData(loadCOAData());
-    setLedgerData(loadLedger());
+    loadData();
   };
 
   // Compute displayed rows based on applied filters

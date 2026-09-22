@@ -13,6 +13,8 @@ import {
   PanelLeftOpen,
 } from 'lucide-react';
 
+import { useAuth } from '../../context/AuthContext.jsx';
+
 export default function Header({
   title,
   onOpenMenu,
@@ -20,6 +22,7 @@ export default function Header({
   isCollapsed,
   onToggleCollapse,
 }) {
+  const { user, logout } = useAuth();
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -116,10 +119,12 @@ export default function Header({
             onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
             aria-expanded={isUserDropdownOpen}
           >
-            <div className="user-avatar">MS</div>
+            <div className="user-avatar">
+              {(user?.fullName || user?.username || 'US').substring(0, 2).toUpperCase()}
+            </div>
             <div className="user-meta">
-              <span className="user-name">Muhammad Samar</span>
-              <span className="user-role-badge">Admin</span>
+              <span className="user-name">{user?.fullName || user?.username || 'User'}</span>
+              <span className="user-role-badge">{user?.role || 'ADMIN'}</span>
             </div>
             <ChevronDown
               size={14}
@@ -135,8 +140,8 @@ export default function Header({
           {isUserDropdownOpen && (
             <div className="user-dropdown-popover">
               <div className="user-dropdown-header">
-                <span className="branch">Outlet Location</span>
-                <span className="account">Lahore Flagship Branch</span>
+                <span className="branch">Authenticated User</span>
+                <span className="account">{user?.username || 'admin'}</span>
               </div>
 
               <button
@@ -165,9 +170,9 @@ export default function Header({
 
               <button
                 className="user-dropdown-item danger"
-                onClick={() => {
+                onClick={async () => {
                   setIsUserDropdownOpen(false);
-                  alert('Signed out of Pehnawa ERP session.');
+                  await logout();
                 }}
               >
                 <LogOut size={14} />

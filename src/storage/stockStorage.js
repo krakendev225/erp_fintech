@@ -81,39 +81,59 @@ export function saveStockSubCategories(subCategories) {
   }
 }
 
+let memoryStockCache = null;
+
+export function transformPostgresStockToUI(pgItems = []) {
+  return pgItems.map((item) => ({
+    pgId: item.id,
+    id: item.itemCode,
+    itemCode: item.itemCode,
+    barcode: item.barcode || item.itemCode,
+    itemName: item.itemName,
+    unit: item.unit || 'Pcs',
+    purchaseRate: Number(item.purchaseRate) || 0,
+    saleRate: Number(item.saleRate) || 0,
+    openingQuantity: Number(item.openingQuantity) || 0,
+    openingRate: Number(item.openingRate) || 0,
+    reorderLevel: Number(item.reorderLevel) || 5,
+    isActive: item.isActive !== false,
+    categoryId: '1',
+    subCategoryId: '11',
+  }));
+}
+
+export function syncStockFromPostgres(pgItems = []) {
+  const transformed = transformPostgresStockToUI(pgItems);
+  memoryStockCache = transformed;
+  return transformed;
+}
+
 export function loadStockItems() {
+  if (memoryStockCache !== null) {
+    return memoryStockCache;
+  }
   try {
     const raw = localStorage.getItem(STOCK_STORAGE_KEY);
     if (!raw) {
-      saveStockItems(INITIAL_STOCK_ITEMS);
       return INITIAL_STOCK_ITEMS;
     }
     const items = JSON.parse(raw);
-    let updated = false;
-
-    // Normalize items to ensure categoryId and subCategoryId exist
-    const normalized = items.map((item) => {
-      let changed = false;
-      const patched = { ...item };
-      if (!patched.categoryId) {
-        patched.categoryId = '1';
-        changed = true;
-      }
-      if (!patched.subCategoryId) {
-        patched.subCategoryId = '11';
-        changed = true;
-      }
-      if (patched.reorderLevel === undefined) {
-        patched.reorderLevel = Number(patched.minQty || patched.minQuantity || 5);
-        changed = true;
-      }
-      if (changed) updated = true;
-      return patched;
-    });
-
-    if (updated) {
-      saveStockItems(normalized);
-    }
+    const normalized = items.map((item) => ({
+      pgId: item.pgId || item.id,
+      id: item.id || item.itemCode,
+      itemCode: item.itemCode,
+      barcode: item.barcode || item.itemCode,
+      itemName: item.itemName,
+      unit: item.unit || 'Pcs',
+      purchaseRate: Number(item.purchaseRate) || 0,
+      saleRate: Number(item.saleRate) || 0,
+      openingQuantity: Number(item.openingQuantity) || 0,
+      openingRate: Number(item.openingRate) || 0,
+      reorderLevel: Number(item.reorderLevel) || 5,
+      isActive: item.isActive !== false,
+      categoryId: item.categoryId || '1',
+      subCategoryId: item.subCategoryId || '11',
+    }));
     return normalized;
   } catch (err) {
     console.error('Error loading stock items:', err);
@@ -122,12 +142,9 @@ export function loadStockItems() {
 }
 
 export function saveStockItems(items) {
-  try {
-    localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(items));
-  } catch (err) {
-    console.error('Error saving stock items:', err);
-    throw err;
-  }
+  // Stock Master writes are 100% PostgreSQL-backed.
+  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage.
+  memoryStockCache = items;
 }
 
 export function loadStockMovements() {

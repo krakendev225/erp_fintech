@@ -38,15 +38,93 @@ export const INITIAL_COA_DATA = {
   ],
 };
 
+let memoryCoaCache = null;
+
+export function transformPostgresAccountsToCOATree(pgAccounts = []) {
+  const accountByPgId = new Map();
+  pgAccounts.forEach((acc) => accountByPgId.set(acc.id, acc));
+
+  const accountTypes = [];
+  const subTypes = [];
+  const controlAccounts = [];
+  const transactionalAccounts = [];
+
+  pgAccounts.forEach((acc) => {
+    if (acc.level === 'TYPE') {
+      accountTypes.push({
+        id: acc.code,
+        name: acc.name,
+        pgId: acc.id,
+        code: acc.code,
+        accountType: acc.accountType,
+      });
+    } else if (acc.level === 'SUB_TYPE') {
+      const parent = accountByPgId.get(acc.parentId);
+      subTypes.push({
+        id: acc.code,
+        name: acc.name,
+        accountTypeId: parent ? parent.code : '',
+        pgId: acc.id,
+        code: acc.code,
+        parentId: acc.parentId,
+      });
+    } else if (acc.level === 'CONTROL') {
+      const parentSub = accountByPgId.get(acc.parentId);
+      const parentType = parentSub ? accountByPgId.get(parentSub.parentId) : null;
+      controlAccounts.push({
+        id: acc.code,
+        name: acc.name,
+        subTypeId: parentSub ? parentSub.code : '',
+        accountTypeId: parentType ? parentType.code : '',
+        pgId: acc.id,
+        code: acc.code,
+        parentId: acc.parentId,
+      });
+    } else if (acc.level === 'TRANSACTIONAL') {
+      const parentCtrl = accountByPgId.get(acc.parentId);
+      const parentSub = parentCtrl ? accountByPgId.get(parentCtrl.parentId) : null;
+      const parentType = parentSub ? accountByPgId.get(parentSub.parentId) : null;
+      transactionalAccounts.push({
+        id: acc.code,
+        name: acc.name,
+        controlAccountId: parentCtrl ? parentCtrl.code : '',
+        subTypeId: parentSub ? parentSub.code : '',
+        accountTypeId: parentType ? parentType.code : '',
+        pgId: acc.id,
+        code: acc.code,
+        parentId: acc.parentId,
+        contactPerson: '',
+        mobile: '',
+        nicNtn: '',
+      });
+    }
+  });
+
+  return {
+    accountTypes,
+    subTypes,
+    controlAccounts,
+    transactionalAccounts,
+    rawPgAccounts: pgAccounts,
+  };
+}
+
+export function updateCOAMemoryCache(treeData) {
+  if (treeData && treeData.transactionalAccounts) {
+    memoryCoaCache = treeData;
+  }
+}
+
 export function loadCOAData() {
+  if (memoryCoaCache) {
+    return memoryCoaCache;
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      saveCOAData(INITIAL_COA_DATA);
       return INITIAL_COA_DATA;
     }
     const data = JSON.parse(raw);
-    // Ensure essential seed accounts exist in case data was saved before this update
     let updated = false;
     INITIAL_COA_DATA.transactionalAccounts.forEach((seedTxn) => {
       if (!data.transactionalAccounts.some((t) => t.id === seedTxn.id)) {
@@ -66,9 +144,6 @@ export function loadCOAData() {
         updated = true;
       }
     });
-    if (updated) {
-      saveCOAData(data);
-    }
     return data;
   } catch (err) {
     console.error('Error loading COA data from localStorage:', err);
@@ -77,15 +152,15 @@ export function loadCOAData() {
 }
 
 export function saveCOAData(data) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch (err) {
-    console.error('Error saving COA data to localStorage:', err);
+  // COA writes are 100% PostgreSQL-backed.
+  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage key pehnawa_coa_data.
+  if (data && data.transactionalAccounts) {
+    memoryCoaCache = data;
   }
 }
 
 export function resetCOAData() {
-  saveCOAData(INITIAL_COA_DATA);
+  memoryCoaCache = INITIAL_COA_DATA;
   return INITIAL_COA_DATA;
 }
 

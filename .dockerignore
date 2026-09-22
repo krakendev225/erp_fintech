@@ -1,0 +1,10 @@
+node_modules
+dist
+backups
+.git
+.gitignore
+.env
+.env.*
+*.log
+scratch
+coverage

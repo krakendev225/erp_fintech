@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
 import Button from '../../components/ui/Button';
 import { getAllTransactionalAccounts } from '../../storage/coaStorage';
-import { loadVouchers, getNextVoucherNumber, postJournalVoucher } from '../../storage/voucherStorage';
+import { loadVouchers, getNextVoucherNumber, syncVouchersFromPostgres } from '../../storage/voucherStorage';
+import { vouchersApi } from '../../api/vouchers';
 
 export default function JournalVoucherPage({ targetVoucherNo }) {
   const [allAccounts, setAllAccounts] = useState([]);
@@ -20,34 +21,50 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
   ]);
 
   useEffect(() => {
-    const accountsList = getAllTransactionalAccounts();
-    setAllAccounts(accountsList);
+    let isMounted = true;
+    const loadData = async () => {
+      try {
+        const pgVouchers = await vouchersApi.getVouchers();
+        syncVouchersFromPostgres(pgVouchers);
 
-    if (targetVoucherNo) {
-      const allSaved = loadVouchers();
-      const found = allSaved.find(
-        (v) => v.voucherNo === targetVoucherNo && v.voucherType === 'Journal Voucher'
-      );
-      if (found) {
-        setDate(found.date);
-        setVoucherNoPreview(found.voucherNo);
-        setHeaderDescription(found.description || '');
-        setLines(
-          (found.lines || []).map((l, idx) => ({
-            id: idx + 1,
-            accountId: l.accountId,
-            description: l.description || '',
-            debit: l.debit ? String(l.debit) : '',
-            credit: l.credit ? String(l.credit) : '',
-          }))
-        );
-        setIsViewingSaved(true);
-        return;
+        if (!isMounted) return;
+        const accountsList = getAllTransactionalAccounts();
+        setAllAccounts(accountsList);
+
+        if (targetVoucherNo) {
+          const allSaved = loadVouchers();
+          const found = allSaved.find(
+            (v) => v.voucherNo === targetVoucherNo && v.voucherType === 'Journal Voucher'
+          );
+          if (found) {
+            setDate(found.date);
+            setVoucherNoPreview(found.voucherNo);
+            setHeaderDescription(found.description || '');
+            setLines(
+              (found.lines || []).map((l, idx) => ({
+                id: idx + 1,
+                accountId: l.accountId,
+                description: l.description || '',
+                debit: l.debit ? String(l.debit) : '',
+                credit: l.credit ? String(l.credit) : '',
+              }))
+            );
+            setIsViewingSaved(true);
+            return;
+          }
+        }
+
+        setVoucherNoPreview(getNextVoucherNumber('JV'));
+        setIsViewingSaved(false);
+      } catch (err) {
+        console.error('Error fetching vouchers:', err);
       }
-    }
+    };
 
-    setVoucherNoPreview(getNextVoucherNumber('JV'));
-    setIsViewingSaved(false);
+    loadData();
+    return () => {
+      isMounted = false;
+    };
   }, [targetVoucherNo]);
 
   const totalDebit = lines.reduce((acc, line) => {
@@ -108,28 +125,58 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
     });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     try {
+      if (!date) {
+        alert('Voucher Date is required.');
+        return;
+      }
+      if (!lines || lines.length < 2) {
+        alert('Journal Voucher must have at least two detail lines.');
+        return;
+      }
+
+      const validLines = [];
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (!l.accountId) {
+          alert(`Line ${i + 1}: Account is required.`);
+          return;
+        }
+        const accObj = allAccounts.find((a) => a.id === l.accountId || a.code === l.accountId);
+        if (!accObj || !accObj.pgId) {
+          alert(`Line ${i + 1}: Account PostgreSQL reference missing.`);
+          return;
+        }
+        const dr = parseFloat(l.debit) || 0;
+        const cr = parseFloat(l.credit) || 0;
+        validLines.push({
+          accountId: accObj.pgId,
+          debit: dr,
+          credit: cr,
+          description: l.description ? l.description.trim() : (headerDescription.trim() || 'Journal Entry'),
+        });
+      }
+
       const payload = {
-        date,
-        description: headerDescription,
-        lines: lines.map((l) => ({
-          accountId: l.accountId,
-          description: l.description,
-          debit: l.debit,
-          credit: l.credit,
-        })),
+        voucherType: 'JV',
+        voucherDate: date,
+        description: headerDescription.trim() || null,
+        lines: validLines,
       };
 
-      const result = postJournalVoucher(payload);
+      const result = await vouchersApi.createVoucher(payload);
+      const createdVoucher = result.voucher || result;
+      const assignedNo = createdVoucher.voucherNumber || createdVoucher.voucherNo;
+
+      const refreshedPg = await vouchersApi.getVouchers();
+      syncVouchersFromPostgres(refreshedPg);
 
       alert(
-        `Journal Voucher ${result.voucher.voucherNo} saved successfully!\n` +
-          `Total Debit: Rs. ${result.voucher.totalDebit.toLocaleString()} | Total Credit: Rs. ${result.voucher.totalCredit.toLocaleString()}\n` +
-          `${result.ledgerPostings.length} Ledger Postings created.`
+        `Journal Voucher ${assignedNo} saved successfully!\n` +
+          `Total Debit: Rs. ${Number(totalDebit).toLocaleString()} | Total Credit: Rs. ${Number(totalCredit).toLocaleString()}`
       );
 
-      // Reset form and update preview number
       setHeaderDescription('');
       setLines([
         { id: 1, accountId: '', description: '', debit: '', credit: '' },

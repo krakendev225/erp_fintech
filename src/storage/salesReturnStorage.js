@@ -1,12 +1,69 @@
 import { getAllTransactionalAccounts } from './coaStorage.js';
 import { loadSalesInvoices } from './salesInvoiceStorage.js';
-import { loadStockMovements, saveStockMovements } from './stockStorage.js';
-import { loadLedger, saveLedger } from './voucherStorage.js';
+import { loadLedger } from './voucherStorage.js';
 
 const SALES_RETURNS_KEY = 'pehnawa_sales_returns_data';
-const SALES_RETURN_SEQ_KEY = 'pehnawa_sales_return_seq_data';
+
+let isSynchronized = false;
+let memorySalesReturnCache = [];
+
+export function transformPostgresSalesReturnToUI(pgRet) {
+  const vDate = pgRet.voucher?.voucherDate
+    ? (typeof pgRet.voucher.voucherDate === 'string'
+        ? pgRet.voucher.voucherDate.split('T')[0]
+        : new Date(pgRet.voucher.voucherDate).toISOString().split('T')[0])
+    : (typeof pgRet.returnDate === 'string'
+        ? pgRet.returnDate.split('T')[0]
+        : new Date(pgRet.returnDate).toISOString().split('T')[0]);
+
+  const vNo = pgRet.voucherUid || pgRet.voucher?.voucherNumber || pgRet.id;
+
+  return {
+    id: pgRet.id,
+    pgId: pgRet.id,
+    voucherId: pgRet.voucherId,
+    voucherUid: pgRet.voucherUid || pgRet.voucher?.voucherNumber || '1001',
+    voucherType: 'Sales Return',
+    voucherNo: vNo,
+    voucherDate: vDate,
+    originalSalesInvoiceId: pgRet.originalInvoiceId,
+    originalSalesInvoiceNo: pgRet.originalInvoice?.voucherUid || pgRet.originalInvoiceId,
+    salesPerson: pgRet.salesPerson || '',
+    location: pgRet.location || '',
+    billNo: pgRet.billNo || '',
+    salesReturnAccountId: pgRet.salesReturnAccountId,
+    salesReturnAccountName: pgRet.salesReturnAccount?.name || '',
+    customerAccountId: pgRet.customerAccountId,
+    customerAccountName: pgRet.customerAccount?.name || '',
+    description: pgRet.description || '',
+    totalItems: (pgRet.lines || []).length,
+    totalQuantity: Number(pgRet.totalQuantity) || 0,
+    totalAmount: Number(pgRet.totalAmount) || 0,
+    lines: (pgRet.lines || []).map((l) => ({
+      id: l.id,
+      originalInvoiceLineId: l.originalInvoiceLineId,
+      itemId: l.itemId,
+      itemCode: l.itemCodeSnapshot,
+      itemName: l.itemNameSnapshot,
+      unit: l.unitSnapshot,
+      quantity: Number(l.quantity) || 0,
+      rate: Number(l.rate) || 0,
+      amount: Number(l.amount) || 0,
+    })),
+    createdAt: pgRet.createdAt,
+  };
+}
+
+export function syncSalesReturnsFromPostgres(pgReturns) {
+  memorySalesReturnCache = (pgReturns || []).map(transformPostgresSalesReturnToUI);
+  isSynchronized = true;
+  return memorySalesReturnCache;
+}
 
 export function loadSalesReturns() {
+  if (isSynchronized) {
+    return memorySalesReturnCache;
+  }
   try {
     const raw = localStorage.getItem(SALES_RETURNS_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -17,6 +74,10 @@ export function loadSalesReturns() {
 }
 
 export function saveSalesReturns(returns) {
+  if (isSynchronized) {
+    console.warn('saveSalesReturns: LocalStorage writes are disabled in PostgreSQL mode.');
+    return;
+  }
   try {
     localStorage.setItem(SALES_RETURNS_KEY, JSON.stringify(returns));
   } catch (err) {
@@ -25,40 +86,22 @@ export function saveSalesReturns(returns) {
   }
 }
 
-function loadSalesReturnSequence() {
-  try {
-    const raw = localStorage.getItem(SALES_RETURN_SEQ_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {
-    console.error('Error loading sales return sequence:', e);
-  }
-  return { nextReturnSeq: 1, nextVoucherUid: 1001 };
-}
-
-function saveSalesReturnSequence(seq) {
-  try {
-    localStorage.setItem(SALES_RETURN_SEQ_KEY, JSON.stringify(seq));
-  } catch (e) {
-    console.error('Error saving sales return sequence:', e);
-  }
-}
-
 export function getNextSalesReturnNumber() {
   const returns = loadSalesReturns();
   let maxSeq = 0;
   returns.forEach((r) => {
-    if (r.voucherNo && r.voucherNo.startsWith('SR-')) {
-      const suffix = r.voucherNo.replace('SR-', '');
-      const num = parseInt(suffix, 10);
-      if (!isNaN(num) && num > maxSeq) {
-        maxSeq = num;
+    if (r.voucherNo) {
+      const match = r.voucherNo.match(/(?:SR|SRT)-(\d+)/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
       }
     }
   });
-
-  const seq = loadSalesReturnSequence();
-  const nextNum = Math.max(maxSeq + 1, seq.nextReturnSeq || 1);
-  return `SR-${String(nextNum).padStart(6, '0')}`;
+  const nextSeq = maxSeq + 1;
+  return `SRT-${String(nextSeq).padStart(6, '0')}`;
 }
 
 export function getNextSalesReturnVoucherUid() {
@@ -70,27 +113,7 @@ export function getNextSalesReturnVoucherUid() {
       maxUid = num;
     }
   });
-
-  const seq = loadSalesReturnSequence();
-  const nextUid = Math.max(maxUid + 1, seq.nextVoucherUid || 1001);
-  return String(nextUid);
-}
-
-function advanceSalesReturnSequence(usedVoucherNo, usedVoucherUid) {
-  const seq = loadSalesReturnSequence();
-  if (usedVoucherNo && usedVoucherNo.startsWith('SR-')) {
-    const num = parseInt(usedVoucherNo.replace('SR-', ''), 10);
-    if (!isNaN(num) && num >= (seq.nextReturnSeq || 1)) {
-      seq.nextReturnSeq = num + 1;
-    }
-  }
-  if (usedVoucherUid) {
-    const uidNum = parseInt(usedVoucherUid, 10);
-    if (!isNaN(uidNum) && uidNum >= (seq.nextVoucherUid || 1001)) {
-      seq.nextVoucherUid = uidNum + 1;
-    }
-  }
-  saveSalesReturnSequence(seq);
+  return String(maxUid + 1);
 }
 
 export function getSalesReturnById(id) {
@@ -105,13 +128,10 @@ export function getSalesReturns() {
   return loadSalesReturns().slice().sort((a, b) => a.voucherNo.localeCompare(b.voucherNo));
 }
 
-/**
- * Computes returnable status and remaining quantities for items in a specific sales invoice.
- */
 export function getReturnableSalesItems(salesInvoiceIdOrNo, currentReturnVoucherNo = null) {
   const invoices = loadSalesInvoices();
   const originalInvoice = invoices.find(
-    (inv) => inv.id === salesInvoiceIdOrNo || inv.voucherNo === salesInvoiceIdOrNo
+    (inv) => inv.id === salesInvoiceIdOrNo || inv.voucherNo === salesInvoiceIdOrNo || inv.pgId === salesInvoiceIdOrNo
   );
 
   if (!originalInvoice) {
@@ -121,24 +141,25 @@ export function getReturnableSalesItems(salesInvoiceIdOrNo, currentReturnVoucher
   const allReturns = loadSalesReturns();
   const matchingReturns = allReturns.filter(
     (r) =>
-      r.originalSalesInvoiceNo === originalInvoice.voucherNo &&
+      (r.originalSalesInvoiceId === originalInvoice.id || r.originalSalesInvoiceNo === originalInvoice.voucherNo) &&
       (!currentReturnVoucherNo || r.voucherNo !== currentReturnVoucherNo)
   );
 
-  // Calculate previously returned quantities per itemId
   const returnedQtyMap = {};
   matchingReturns.forEach((ret) => {
     (ret.lines || []).forEach((line) => {
-      returnedQtyMap[line.itemId] = (returnedQtyMap[line.itemId] || 0) + (Number(line.quantity) || 0);
+      const key = line.originalInvoiceLineId || line.itemId;
+      returnedQtyMap[key] = (returnedQtyMap[key] || 0) + (Number(line.quantity) || 0);
     });
   });
 
   return (originalInvoice.lines || []).map((line) => {
     const originalQty = Number(line.quantity) || 0;
-    const prevReturned = returnedQtyMap[line.itemId] || 0;
+    const prevReturned = returnedQtyMap[line.id] || returnedQtyMap[line.itemId] || 0;
     const remainingQty = Math.max(0, originalQty - prevReturned);
 
     return {
+      originalInvoiceLineId: line.id,
       itemId: line.itemId,
       itemCode: line.itemCode,
       itemName: line.itemName,
@@ -151,438 +172,10 @@ export function getReturnableSalesItems(salesInvoiceIdOrNo, currentReturnVoucher
   });
 }
 
-/**
- * Returns all sales invoices that still have at least one returnable item.
- */
 export function getReturnableSalesInvoices() {
   const invoices = loadSalesInvoices();
   return invoices.filter((inv) => {
-    const returnableItems = getReturnableSalesItems(inv.voucherNo);
+    const returnableItems = getReturnableSalesItems(inv.id);
     return returnableItems.some((it) => it.remainingQuantity > 0);
   });
-}
-
-export function validateSalesReturnInput(returnInput, isEdit = false, currentVoucherNo = null) {
-  if (!returnInput.voucherDate) {
-    throw new Error('Voucher Date is required.');
-  }
-  if (!returnInput.originalSalesInvoiceNo) {
-    throw new Error('Original Sales Invoice is required.');
-  }
-
-  const invoices = loadSalesInvoices();
-  const originalInvoice = invoices.find(
-    (inv) =>
-      inv.voucherNo === returnInput.originalSalesInvoiceNo ||
-      inv.id === returnInput.originalSalesInvoiceNo
-  );
-
-  if (!originalInvoice) {
-    throw new Error(
-      `Original Sales Invoice "${returnInput.originalSalesInvoiceNo}" was not found.`
-    );
-  }
-
-  const coaAccounts = getAllTransactionalAccounts();
-  const resolvedCustomerAcc = coaAccounts.find(
-    (a) => a.id === (returnInput.customerAccountId || originalInvoice.customerAccountId)
-  );
-  if (!resolvedCustomerAcc) {
-    throw new Error('Customer Account not found in Chart of Accounts.');
-  }
-
-  // Resolve Sales Returns Account (default 4110002)
-  const returnAccId = returnInput.salesReturnAccountId || '4110002';
-  const resolvedReturnAcc =
-    coaAccounts.find((a) => a.id === returnAccId) ||
-    coaAccounts.find((a) => a.name.toLowerCase().includes('sales return')) ||
-    coaAccounts.find((a) => a.id === '4110001');
-
-  if (!resolvedReturnAcc) {
-    throw new Error('Sales Returns Account not found in Chart of Accounts.');
-  }
-
-  if (!returnInput.lines || returnInput.lines.length === 0) {
-    throw new Error('At least one return item line is required.');
-  }
-
-  const returnableItems = getReturnableSalesItems(originalInvoice.voucherNo, currentVoucherNo);
-  const returnableMap = {};
-  returnableItems.forEach((it) => {
-    returnableMap[it.itemId] = it;
-  });
-
-  const validLines = [];
-  let totalQty = 0;
-  let totalAmt = 0;
-  const itemQtyMap = {};
-
-  for (let i = 0; i < returnInput.lines.length; i++) {
-    const line = returnInput.lines[i];
-    if (!line.itemId) {
-      throw new Error(`Line ${i + 1}: Item is required.`);
-    }
-
-    const returnableItem = returnableMap[line.itemId];
-    if (!returnableItem) {
-      throw new Error(
-        `Line ${i + 1}: Item ID "${line.itemId}" does not exist in the referenced Sales Invoice.`
-      );
-    }
-
-    const qty = parseFloat(line.quantity);
-    if (isNaN(qty) || qty <= 0) {
-      throw new Error(`Line ${i + 1}: Return quantity must be greater than 0.`);
-    }
-
-    // Rate is locked to the original invoice rate
-    const lockedRate = returnableItem.rate;
-    const lineAmount = qty * lockedRate;
-
-    validLines.push({
-      id: line.id || `line-${Date.now()}-${i}`,
-      itemId: returnableItem.itemId,
-      itemCode: returnableItem.itemCode,
-      itemName: returnableItem.itemName,
-      unit: returnableItem.unit,
-      quantity: qty,
-      rate: lockedRate,
-      amount: lineAmount,
-    });
-
-    totalQty += qty;
-    totalAmt += lineAmount;
-
-    // Aggregate for validation against remaining returnable limit
-    itemQtyMap[returnableItem.itemId] = (itemQtyMap[returnableItem.itemId] || 0) + qty;
-  }
-
-  if (totalQty <= 0 || totalAmt <= 0) {
-    throw new Error('Total Return Quantity and Total Amount must be greater than 0.');
-  }
-
-  // Enforce remaining quantity limits per item
-  for (const itemId of Object.keys(itemQtyMap)) {
-    const requestedQty = itemQtyMap[itemId];
-    const returnableItem = returnableMap[itemId];
-    const remaining = returnableItem ? returnableItem.remainingQuantity : 0;
-
-    if (requestedQty > remaining) {
-      const itemName = returnableItem ? returnableItem.itemName : itemId;
-      throw new Error(
-        `Return quantity for "${itemName}" exceeds the remaining returnable quantity. Remaining: ${remaining}, Requested: ${requestedQty}.`
-      );
-    }
-  }
-
-  return {
-    validLines,
-    totalQty,
-    totalAmt,
-    originalInvoice,
-    resolvedCustomerAcc,
-    resolvedReturnAcc,
-  };
-}
-
-export function postSalesReturn(returnInput) {
-  const {
-    validLines,
-    totalQty,
-    totalAmt,
-    originalInvoice,
-    resolvedCustomerAcc,
-    resolvedReturnAcc,
-  } = validateSalesReturnInput(returnInput, false);
-
-  const existingReturns = loadSalesReturns();
-  const existingLedger = loadLedger();
-  const existingMovements = loadStockMovements();
-
-  const voucherNo = getNextSalesReturnNumber();
-  const voucherUid = returnInput.voucherUid || getNextSalesReturnVoucherUid();
-  const nowIso = new Date().toISOString();
-
-  // 1. Construct Sales Return Document Record
-  const returnRecord = {
-    id: voucherNo,
-    voucherUid,
-    voucherType: 'Sales Return',
-    voucherNo,
-    voucherDate: returnInput.voucherDate,
-    originalSalesInvoiceId: originalInvoice.id,
-    originalSalesInvoiceNo: originalInvoice.voucherNo,
-    salesPerson: returnInput.salesPerson || originalInvoice.salesPerson || '',
-    location: returnInput.location || originalInvoice.location || '',
-    billNo: returnInput.billNo || originalInvoice.billNo || '',
-    salesAccountId: originalInvoice.salesAccountId,
-    salesAccountName: originalInvoice.salesAccountName,
-    salesReturnAccountId: resolvedReturnAcc.id,
-    salesReturnAccountName: resolvedReturnAcc.name,
-    customerAccountId: resolvedCustomerAcc.id,
-    customerAccountName: resolvedCustomerAcc.name,
-    description: returnInput.description ? returnInput.description.trim() : '',
-    lines: validLines,
-    totalItems: validLines.length,
-    totalQuantity: totalQty,
-    totalAmount: totalAmt,
-    createdAt: nowIso,
-  };
-
-  // 2. Construct 2 Immutable Ledger Postings
-  // Sales Returns DR totalAmt, Customer CR totalAmt
-  const newLedgerPostings = [
-    {
-      id: `LP-${voucherNo}-1`,
-      date: returnRecord.voucherDate,
-      voucherNo: returnRecord.voucherNo,
-      voucherType: 'Sales Return',
-      accountId: resolvedReturnAcc.id,
-      accountName: resolvedReturnAcc.name,
-      description:
-        returnRecord.description ||
-        `Sales Return ${voucherNo} for ${originalInvoice.voucherNo}`,
-      debit: totalAmt,
-      credit: 0,
-      createdAt: nowIso,
-    },
-    {
-      id: `LP-${voucherNo}-2`,
-      date: returnRecord.voucherDate,
-      voucherNo: returnRecord.voucherNo,
-      voucherType: 'Sales Return',
-      accountId: resolvedCustomerAcc.id,
-      accountName: resolvedCustomerAcc.name,
-      description:
-        returnRecord.description ||
-        `Sales Return ${voucherNo} for ${originalInvoice.voucherNo}`,
-      debit: 0,
-      credit: totalAmt,
-      createdAt: nowIso,
-    },
-  ];
-
-  // 3. Construct Stock Movements (quantityIn per line item => increases stock)
-  const newStockMovements = validLines.map((line, idx) => ({
-    id: `SM-${voucherNo}-${idx + 1}`,
-    date: returnRecord.voucherDate,
-    voucherNo: returnRecord.voucherNo,
-    voucherType: 'Sales Return',
-    itemId: line.itemId,
-    itemCode: line.itemCode,
-    itemName: line.itemName,
-    unit: line.unit,
-    quantityIn: line.quantity,
-    quantityOut: 0,
-    rate: line.rate,
-    amount: line.amount,
-    description:
-      returnRecord.description ||
-      `Returned via ${voucherNo} (orig: ${originalInvoice.voucherNo})`,
-    createdAt: nowIso,
-  }));
-
-  // 4. Multi-store Atomic Commit with Rollback Protection
-  try {
-    saveSalesReturns([...existingReturns, returnRecord]);
-    try {
-      saveLedger([...existingLedger, ...newLedgerPostings]);
-      try {
-        saveStockMovements([...existingMovements, ...newStockMovements]);
-        advanceSalesReturnSequence(voucherNo, voucherUid);
-      } catch (movementErr) {
-        saveLedger(existingLedger);
-        saveSalesReturns(existingReturns);
-        throw new Error(`Failed to commit stock movements: ${movementErr.message}`);
-      }
-    } catch (ledgerErr) {
-      saveSalesReturns(existingReturns);
-      throw new Error(`Failed to commit ledger entries: ${ledgerErr.message}`);
-    }
-  } catch (err) {
-    throw new Error(`Transaction failed: ${err.message}`);
-  }
-
-  return {
-    success: true,
-    salesReturn: returnRecord,
-    ledgerPostings: newLedgerPostings,
-    stockMovements: newStockMovements,
-  };
-}
-
-export function updateSalesReturn(id, returnInput) {
-  const existingReturns = loadSalesReturns();
-  const index = existingReturns.findIndex((r) => r.id === id || r.voucherNo === id);
-  if (index === -1) {
-    throw new Error(`Sales Return with ID "${id}" not found.`);
-  }
-
-  const existingReturn = existingReturns[index];
-  const voucherNo = existingReturn.voucherNo;
-
-  const {
-    validLines,
-    totalQty,
-    totalAmt,
-    originalInvoice,
-    resolvedCustomerAcc,
-    resolvedReturnAcc,
-  } = validateSalesReturnInput(returnInput, true, voucherNo);
-
-  const existingLedger = loadLedger();
-  const existingMovements = loadStockMovements();
-
-  const nowIso = new Date().toISOString();
-
-  // 1. Updated Return Record
-  const updatedReturn = {
-    ...existingReturn,
-    voucherDate: returnInput.voucherDate,
-    salesPerson: returnInput.salesPerson || originalInvoice.salesPerson || '',
-    location: returnInput.location || originalInvoice.location || '',
-    billNo: returnInput.billNo || originalInvoice.billNo || '',
-    salesAccountId: originalInvoice.salesAccountId,
-    salesAccountName: originalInvoice.salesAccountName,
-    salesReturnAccountId: resolvedReturnAcc.id,
-    salesReturnAccountName: resolvedReturnAcc.name,
-    customerAccountId: resolvedCustomerAcc.id,
-    customerAccountName: resolvedCustomerAcc.name,
-    description: returnInput.description ? returnInput.description.trim() : '',
-    lines: validLines,
-    totalItems: validLines.length,
-    totalQuantity: totalQty,
-    totalAmount: totalAmt,
-    updatedAt: nowIso,
-  };
-
-  // 2. Filter out old ledger entries and stock movements
-  const filteredLedger = existingLedger.filter(
-    (p) => !(p.voucherNo === voucherNo && p.voucherType === 'Sales Return')
-  );
-  const filteredMovements = existingMovements.filter(
-    (m) => !(m.voucherNo === voucherNo && m.voucherType === 'Sales Return')
-  );
-
-  // 3. New Ledger Postings
-  const newLedgerPostings = [
-    {
-      id: `LP-${voucherNo}-1`,
-      date: updatedReturn.voucherDate,
-      voucherNo: updatedReturn.voucherNo,
-      voucherType: 'Sales Return',
-      accountId: resolvedReturnAcc.id,
-      accountName: resolvedReturnAcc.name,
-      description:
-        updatedReturn.description ||
-        `Sales Return ${voucherNo} for ${originalInvoice.voucherNo}`,
-      debit: totalAmt,
-      credit: 0,
-      createdAt: nowIso,
-    },
-    {
-      id: `LP-${voucherNo}-2`,
-      date: updatedReturn.voucherDate,
-      voucherNo: updatedReturn.voucherNo,
-      voucherType: 'Sales Return',
-      accountId: resolvedCustomerAcc.id,
-      accountName: resolvedCustomerAcc.name,
-      description:
-        updatedReturn.description ||
-        `Sales Return ${voucherNo} for ${originalInvoice.voucherNo}`,
-      debit: 0,
-      credit: totalAmt,
-      createdAt: nowIso,
-    },
-  ];
-
-  // 4. New Stock Movements
-  const newStockMovements = validLines.map((line, idx) => ({
-    id: `SM-${voucherNo}-${idx + 1}`,
-    date: updatedReturn.voucherDate,
-    voucherNo: updatedReturn.voucherNo,
-    voucherType: 'Sales Return',
-    itemId: line.itemId,
-    itemCode: line.itemCode,
-    itemName: line.itemName,
-    unit: line.unit,
-    quantityIn: line.quantity,
-    quantityOut: 0,
-    rate: line.rate,
-    amount: line.amount,
-    description:
-      updatedReturn.description ||
-      `Returned via ${voucherNo} (orig: ${originalInvoice.voucherNo})`,
-    createdAt: nowIso,
-  }));
-
-  const updatedReturnsList = [...existingReturns];
-  updatedReturnsList[index] = updatedReturn;
-
-  // 5. Multi-store Atomic Commit with Rollback Protection
-  try {
-    saveSalesReturns(updatedReturnsList);
-    try {
-      saveLedger([...filteredLedger, ...newLedgerPostings]);
-      try {
-        saveStockMovements([...filteredMovements, ...newStockMovements]);
-      } catch (movementErr) {
-        saveLedger(existingLedger);
-        saveSalesReturns(existingReturns);
-        throw new Error(`Failed to commit updated stock movements: ${movementErr.message}`);
-      }
-    } catch (ledgerErr) {
-      saveSalesReturns(existingReturns);
-      throw new Error(`Failed to commit updated ledger entries: ${ledgerErr.message}`);
-    }
-  } catch (err) {
-    throw new Error(`Transaction update failed: ${err.message}`);
-  }
-
-  return {
-    success: true,
-    salesReturn: updatedReturn,
-  };
-}
-
-export function deleteSalesReturn(id) {
-  const existingReturns = loadSalesReturns();
-  const returnToDelete = existingReturns.find((r) => r.id === id || r.voucherNo === id);
-  if (!returnToDelete) {
-    throw new Error(`Sales Return with ID "${id}" not found.`);
-  }
-
-  const existingLedger = loadLedger();
-  const existingMovements = loadStockMovements();
-
-  const voucherNo = returnToDelete.voucherNo;
-
-  const filteredReturns = existingReturns.filter((r) => r.id !== returnToDelete.id);
-  const filteredLedger = existingLedger.filter(
-    (p) => !(p.voucherNo === voucherNo && p.voucherType === 'Sales Return')
-  );
-  const filteredMovements = existingMovements.filter(
-    (m) => !(m.voucherNo === voucherNo && m.voucherType === 'Sales Return')
-  );
-
-  try {
-    saveSalesReturns(filteredReturns);
-    try {
-      saveLedger(filteredLedger);
-      try {
-        saveStockMovements(filteredMovements);
-      } catch (movementErr) {
-        saveLedger(existingLedger);
-        saveSalesReturns(existingReturns);
-        throw new Error(`Failed to remove stock movements: ${movementErr.message}`);
-      }
-    } catch (ledgerErr) {
-      saveSalesReturns(existingReturns);
-      throw new Error(`Failed to remove ledger entries: ${ledgerErr.message}`);
-    }
-  } catch (err) {
-    throw new Error(`Transaction delete failed: ${err.message}`);
-  }
-
-  return true;
 }

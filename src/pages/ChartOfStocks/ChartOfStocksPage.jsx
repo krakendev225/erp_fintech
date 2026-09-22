@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Plus,
   Search,
@@ -21,13 +21,12 @@ import {
   loadStockSubCategories,
   getAllStockItems,
   getNextItemCode,
-  addStockItem,
-  updateStockItem,
-  deleteStockItem,
   getCurrentStockQuantity,
   loadStockMovements,
+  syncStockFromPostgres,
 } from '../../storage/stockStorage';
 import { formatCurrency } from '../../utils/financialReportHelper';
+import { stockApi } from '../../api/stock';
 
 export default function ChartOfStocksPage() {
   const [categories, setCategories] = useState(() => loadStockCategories());
@@ -68,15 +67,20 @@ export default function ChartOfStocksPage() {
   // Print Label Modal State
   const [showPrintModal, setShowPrintModal] = useState(false);
 
-  // Reload all data from storage
-  const reloadData = () => {
-    const cats = loadStockCategories();
-    const subs = loadStockSubCategories();
-    const items = getAllStockItems();
-    setCategories(cats);
-    setSubCategories(subs);
-    setStockItems(items);
-  };
+  // Reload all data from PostgreSQL API
+  const reloadData = useCallback(async () => {
+    try {
+      const pgItems = await stockApi.getStockItems();
+      const synced = syncStockFromPostgres(pgItems);
+      setStockItems(synced);
+    } catch (err) {
+      console.error('Error loading stock items from API:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    reloadData();
+  }, [reloadData]);
 
   // Filter SubCategories based on selected Category
   const filteredSubCategories = useMemo(() => {
@@ -115,14 +119,14 @@ export default function ChartOfStocksPage() {
     if (!selectedItemId) {
       return filteredItems.length > 0 ? filteredItems[0] : null;
     }
-    return stockItems.find((it) => it.id === selectedItemId) || null;
+    return stockItems.find((it) => it.id === selectedItemId || it.pgId === selectedItemId) || null;
   }, [stockItems, selectedItemId, filteredItems]);
 
   // Keep selectedItemId in sync when cascading changes
   useEffect(() => {
     if (formMode === 'VIEW') {
       if (filteredItems.length > 0) {
-        if (!selectedItemId || !filteredItems.some((it) => it.id === selectedItemId)) {
+        if (!selectedItemId || !filteredItems.some((it) => it.id === selectedItemId || it.pgId === selectedItemId)) {
           setSelectedItemId(filteredItems[0].id);
         }
       } else {
@@ -156,7 +160,7 @@ export default function ChartOfStocksPage() {
     if (!selectedItem) return false;
     const movements = loadStockMovements();
     return movements.some(
-      (m) => m.itemId === selectedItem.id || m.itemCode === selectedItem.itemCode
+      (m) => m.itemId === selectedItem.id || m.itemCode === selectedItem.itemCode || m.itemId === selectedItem.pgId
     );
   }, [selectedItem]);
 
@@ -203,7 +207,7 @@ export default function ChartOfStocksPage() {
 
   const handleSelectItem = (itemId) => {
     setSelectedItemId(itemId);
-    const item = stockItems.find((it) => it.id === itemId);
+    const item = stockItems.find((it) => it.id === itemId || it.pgId === itemId);
     if (item) {
       if (item.categoryId) setSelectedCategoryId(item.categoryId);
       if (item.subCategoryId) setSelectedSubCategoryId(item.subCategoryId);
@@ -269,7 +273,7 @@ export default function ChartOfStocksPage() {
     }
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e?.preventDefault();
     try {
       if (!formData.itemName || !formData.itemName.trim()) {
@@ -278,19 +282,16 @@ export default function ChartOfStocksPage() {
       }
 
       if (formMode === 'ADD') {
-        const newItem = addStockItem(formData);
-        reloadData();
-        setSelectedCategoryId(newItem.categoryId);
-        setSelectedSubCategoryId(newItem.subCategoryId);
-        setSelectedItemId(newItem.id);
+        const newItem = await stockApi.createStockItem(formData);
+        await reloadData();
+        setSelectedItemId(newItem.itemCode);
         setFormMode('VIEW');
         alert(`Stock Item "${newItem.itemName}" (${newItem.itemCode}) created successfully!`);
       } else if (formMode === 'EDIT') {
-        const updated = updateStockItem(selectedItem.id, formData);
-        reloadData();
-        setSelectedCategoryId(updated.categoryId);
-        setSelectedSubCategoryId(updated.subCategoryId);
-        setSelectedItemId(updated.id);
+        const targetPgId = selectedItem.pgId || selectedItem.id;
+        const updated = await stockApi.updateStockItem(targetPgId, formData);
+        await reloadData();
+        setSelectedItemId(updated.itemCode);
         setFormMode('VIEW');
         alert(`Stock Item "${updated.itemName}" updated successfully!`);
       }
@@ -299,19 +300,24 @@ export default function ChartOfStocksPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!selectedItem) return;
+    const targetPgId = selectedItem.pgId || selectedItem.id;
     if (
       window.confirm(
-        `Are you sure you want to permanently delete stock item "${selectedItem.itemName}" (${selectedItem.itemCode})?`
+        `Are you sure you want to delete or deactivate stock item "${selectedItem.itemName}" (${selectedItem.itemCode})?`
       )
     ) {
       try {
-        deleteStockItem(selectedItem.id);
-        reloadData();
+        const result = await stockApi.deleteStockItem(targetPgId);
+        await reloadData();
         setSelectedItemId(null);
         setFormMode('VIEW');
-        alert('Stock item deleted successfully.');
+        if (result && result.softDeactivated) {
+          alert(`Stock item "${selectedItem.itemName}" (${selectedItem.itemCode}) has historical stock movements and was soft-deactivated (set to Inactive).`);
+        } else {
+          alert('Stock item deleted successfully.');
+        }
       } catch (err) {
         alert(`Deletion Rejected: ${err.message}`);
       }

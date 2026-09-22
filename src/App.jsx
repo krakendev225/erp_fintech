@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import AppShell from './components/layout/AppShell';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import LoginPage from './pages/Auth/LoginPage.jsx';
 
 import DashboardPage from './pages/Dashboard/DashboardPage';
 import ChartOfAccountsPage from './pages/ChartOfAccounts/ChartOfAccountsPage';
@@ -11,22 +13,43 @@ import PurchaseInvoicePage from './pages/PurchaseInvoice/PurchaseInvoicePage';
 import SalesInvoicePage from './pages/SalesInvoice/SalesInvoicePage';
 import ReturnsPage from './pages/Returns/ReturnsPage';
 import StockQuantityReportPage from './pages/StockQuantityReport/StockQuantityReportPage';
-import InventoryReportsPage from './pages/InventoryReports/InventoryReportsPage';
 import GeneralLedgerPage from './pages/GeneralLedger/GeneralLedgerPage';
 import TrialBalancePage from './pages/TrialBalance/TrialBalancePage';
 import ProfitLossPage from './pages/ProfitLoss/ProfitLossPage';
 import BalanceSheetPage from './pages/BalanceSheet/BalanceSheetPage';
-import ReportsPage from './pages/Reports/ReportsPage';
 import SalesReportPage from './pages/SalesReport/SalesReportPage';
 import PurchaseReportPage from './pages/PurchaseReport/PurchaseReportPage';
-import UserRightsPage from './pages/UserRights/UserRightsPage';
+import UserManagementPage from './pages/UserManagement/UserManagementPage';
 import BackupModal from './components/modals/BackupModal';
 
-export default function App() {
+function MainContent() {
+  const { isAuthenticated, loading } = useAuth();
   const [activeScreen, setActiveScreen] = useState('main');
   const [navigationParams, setNavigationParams] = useState({});
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isBackupOpen, setIsBackupOpen] = useState(false);
+
+  if (loading) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: 'Inter, system-ui, sans-serif',
+          color: '#665F5B',
+          fontSize: '14px',
+        }}
+      >
+        Initializing Pehnawa ERP Session...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
 
   const handleNavigate = (screenId, params = {}) => {
     setActiveScreen(screenId);
@@ -116,7 +139,7 @@ export default function App() {
       case 'purchase_report':
         return <PurchaseReportPage onNavigate={handleNavigate} />;
       case 'users':
-        return <UserRightsPage />;
+        return <UserManagementPage />;
       default:
         return <DashboardPage onNavigate={handleNavigate} />;
     }
@@ -136,5 +159,13 @@ export default function App() {
         onClose={() => setIsBackupOpen(false)}
       />
     </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <MainContent />
+    </AuthProvider>
   );
 }

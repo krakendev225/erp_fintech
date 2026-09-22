@@ -3,7 +3,131 @@ import { getAllTransactionalAccounts } from './coaStorage.js';
 const VOUCHERS_STORAGE_KEY = 'pehnawa_vouchers_data';
 const LEDGER_STORAGE_KEY = 'pehnawa_ledger_data';
 
+let memoryVoucherCache = null;
+let memoryLedgerCache = null;
+
+const TYPE_MAP = {
+  PV: 'Payment Voucher',
+  RV: 'Receipt Voucher',
+  JV: 'Journal Voucher',
+  PST: 'Purchase Invoice',
+  SST: 'Sales Invoice',
+  PRT: 'Purchase Return',
+  SRT: 'Sales Return',
+};
+
+export function transformPostgresVouchersToUI(pgVouchers = []) {
+  const uiVouchers = [];
+  const derivedLedger = [];
+
+  pgVouchers.forEach((v) => {
+    const vDate = v.voucherDate ? new Date(v.voucherDate).toISOString().split('T')[0] : '';
+    const vNum = v.voucherNumber;
+    const vTypeLabel = TYPE_MAP[v.voucherType] || v.voucherType;
+    const lines = v.lines || [];
+
+    // Derive ledger entries for all lines
+    lines.forEach((line) => {
+      derivedLedger.push({
+        id: line.id || `LP-${vNum}-${line.lineOrder}`,
+        date: vDate,
+        voucherNo: vNum,
+        voucherType: vTypeLabel,
+        accountId: line.account ? line.account.code : line.accountId,
+        accountName: line.account ? line.account.name : '',
+        description: line.description || v.description || vTypeLabel,
+        debit: Number(line.debit) || 0,
+        credit: Number(line.credit) || 0,
+        createdAt: v.createdAt || new Date().toISOString(),
+      });
+    });
+
+    if (v.voucherType === 'PV') {
+      const creditLine = lines.find((l) => Number(l.credit) > 0);
+      const debitLines = lines.filter((l) => Number(l.debit) > 0);
+      const formattedLines = debitLines.map((l) => ({
+        accountId: l.account ? l.account.code : l.accountId,
+        accountName: l.account ? l.account.name : '',
+        description: l.description || '',
+        amount: Number(l.debit),
+      }));
+      const totalAmt = formattedLines.reduce((sum, l) => sum + l.amount, 0);
+
+      uiVouchers.push({
+        id: vNum,
+        voucherNo: vNum,
+        voucherType: 'Payment Voucher',
+        date: vDate,
+        cashBankAccountId: creditLine?.account ? creditLine.account.code : (creditLine?.accountId || ''),
+        cashBankAccountName: creditLine?.account ? creditLine.account.name : '',
+        description: v.description || '',
+        lines: formattedLines,
+        totalAmount: totalAmt,
+        createdAt: v.createdAt || new Date().toISOString(),
+      });
+    } else if (v.voucherType === 'RV') {
+      const debitLine = lines.find((l) => Number(l.debit) > 0);
+      const creditLines = lines.filter((l) => Number(l.credit) > 0);
+      const formattedLines = creditLines.map((l) => ({
+        accountId: l.account ? l.account.code : l.accountId,
+        accountName: l.account ? l.account.name : '',
+        description: l.description || '',
+        amount: Number(l.credit),
+      }));
+      const totalAmt = formattedLines.reduce((sum, l) => sum + l.amount, 0);
+
+      uiVouchers.push({
+        id: vNum,
+        voucherNo: vNum,
+        voucherType: 'Receipt Voucher',
+        date: vDate,
+        cashBankAccountId: debitLine?.account ? debitLine.account.code : (debitLine?.accountId || ''),
+        cashBankAccountName: debitLine?.account ? debitLine.account.name : '',
+        description: v.description || '',
+        lines: formattedLines,
+        totalAmount: totalAmt,
+        createdAt: v.createdAt || new Date().toISOString(),
+      });
+    } else {
+      // JV and other voucher types
+      const formattedLines = lines.map((l) => ({
+        accountId: l.account ? l.account.code : l.accountId,
+        accountName: l.account ? l.account.name : '',
+        description: l.description || '',
+        debit: Number(l.debit),
+        credit: Number(l.credit),
+      }));
+      const totalDr = formattedLines.reduce((sum, l) => sum + l.debit, 0);
+      const totalCr = formattedLines.reduce((sum, l) => sum + l.credit, 0);
+
+      uiVouchers.push({
+        id: vNum,
+        voucherNo: vNum,
+        voucherType: vTypeLabel,
+        date: vDate,
+        description: v.description || '',
+        lines: formattedLines,
+        totalDebit: totalDr,
+        totalCredit: totalCr,
+        createdAt: v.createdAt || new Date().toISOString(),
+      });
+    }
+  });
+
+  return { uiVouchers, derivedLedger };
+}
+
+export function syncVouchersFromPostgres(pgVouchers = []) {
+  const { uiVouchers, derivedLedger } = transformPostgresVouchersToUI(pgVouchers);
+  memoryVoucherCache = uiVouchers;
+  memoryLedgerCache = derivedLedger;
+  return { uiVouchers, derivedLedger };
+}
+
 export function loadVouchers() {
+  if (memoryVoucherCache !== null) {
+    return memoryVoucherCache;
+  }
   try {
     const raw = localStorage.getItem(VOUCHERS_STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -14,15 +138,15 @@ export function loadVouchers() {
 }
 
 export function saveVouchers(vouchers) {
-  try {
-    localStorage.setItem(VOUCHERS_STORAGE_KEY, JSON.stringify(vouchers));
-  } catch (err) {
-    console.error('Error saving vouchers data:', err);
-    throw err;
-  }
+  // Voucher mutations are 100% PostgreSQL-backed.
+  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage.
+  memoryVoucherCache = vouchers;
 }
 
 export function loadLedger() {
+  if (memoryLedgerCache !== null) {
+    return memoryLedgerCache;
+  }
   try {
     const raw = localStorage.getItem(LEDGER_STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -33,12 +157,9 @@ export function loadLedger() {
 }
 
 export function saveLedger(ledger) {
-  try {
-    localStorage.setItem(LEDGER_STORAGE_KEY, JSON.stringify(ledger));
-  } catch (err) {
-    console.error('Error saving ledger data:', err);
-    throw err;
-  }
+  // Ledger entries are derived from PostgreSQL vouchers.
+  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage.
+  memoryLedgerCache = ledger;
 }
 
 export function getNextVoucherNumber(prefix = 'PV') {

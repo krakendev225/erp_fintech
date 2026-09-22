@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Plus,
   Search,
@@ -10,20 +10,26 @@ import {
   Check,
   X,
   ChevronRight,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import {
   loadCOAData,
-  saveCOAData,
   generateNextControlCode,
   generateNextTransactionalCode,
+  transformPostgresAccountsToCOATree,
+  updateCOAMemoryCache,
 } from '../../storage/coaStorage';
 import { loadLedger } from '../../storage/voucherStorage';
 import { formatCurrency } from '../../utils/financialReportHelper';
+import { accountsApi } from '../../api/accounts';
 
 export default function ChartOfAccountsPage({ onNavigate }) {
   const [coaData, setCoaData] = useState(() => loadCOAData());
   const [ledger, setLedger] = useState(() => loadLedger());
   const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   // Cascading Selection State
   const [selectedTypeId, setSelectedTypeId] = useState('1');
@@ -39,6 +45,27 @@ export default function ChartOfAccountsPage({ onNavigate }) {
   const [contactPerson, setContactPerson] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [nicNtn, setNicNtn] = useState('');
+
+  // Fetch accounts from PostgreSQL API
+  const fetchAccounts = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const accountsList = await accountsApi.getAccounts();
+      const tree = transformPostgresAccountsToCOATree(accountsList);
+      setCoaData(tree);
+      updateCOAMemoryCache(tree);
+    } catch (err) {
+      console.error('Failed to load accounts from REST API:', err);
+      setError(err.message || 'Failed to connect to PostgreSQL accounts API.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAccounts();
+  }, [fetchAccounts]);
 
   // 1. Filtered Hierarchical Lists from Real Database
   const filteredSubTypes = useMemo(() => {
@@ -220,7 +247,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
     setNicNtn('');
   };
 
-  const handleSaveAccount = (e) => {
+  const handleSaveAccount = async (e) => {
     if (e) e.preventDefault();
     if (!accountName.trim()) {
       alert('Please enter a valid Account Name.');
@@ -228,42 +255,55 @@ export default function ChartOfAccountsPage({ onNavigate }) {
     }
 
     if (formMode === 'ADD') {
+      const parentControl = coaData.controlAccounts.find((c) => c.id === selectedControlId);
+      if (!parentControl || !parentControl.pgId) {
+        alert('Parent control account PostgreSQL reference not found.');
+        return;
+      }
       const newCode = generateNextTransactionalCode(
         selectedControlId,
         coaData.transactionalAccounts
       );
-      const newAccount = {
-        id: newCode,
-        name: accountName.trim(),
-        controlAccountId: selectedControlId,
-        subTypeId: selectedSubTypeId,
-        accountTypeId: selectedTypeId,
-        contactPerson: contactPerson.trim(),
-        mobile: phoneNumber.trim(),
-        nicNtn: nicNtn.trim(),
-      };
-      const updatedTxns = [...coaData.transactionalAccounts, newAccount];
-      const updatedData = { ...coaData, transactionalAccounts: updatedTxns };
-      setCoaData(updatedData);
-      saveCOAData(updatedData);
-      setSelectedTxnId(newCode);
-      setFormMode('VIEW');
+      const parentType = coaData.accountTypes.find((t) => t.id === selectedTypeId);
+      const accType = parentType?.accountType || 'ASSET';
+      const normalBal = (accType === 'ASSET' || accType === 'EXPENSE') ? 'DEBIT' : 'CREDIT';
+      const role = (accType === 'ASSET' || accType === 'LIABILITY' || accType === 'EQUITY') ? 'BALANCE_SHEET' : 'PROFIT_AND_LOSS';
+
+      try {
+        await accountsApi.createAccount({
+          code: newCode,
+          name: accountName.trim(),
+          level: 'TRANSACTIONAL',
+          accountType: accType,
+          parentId: parentControl.pgId,
+          normalBalance: normalBal,
+          reportRole: role,
+        });
+        await fetchAccounts();
+        setSelectedTxnId(newCode);
+        setFormMode('VIEW');
+      } catch (err) {
+        console.error('Failed to create account:', err);
+        alert(err.message || 'Failed to create account in database.');
+      }
     } else if (formMode === 'EDIT') {
-      const updatedTxns = coaData.transactionalAccounts.map((t) =>
-        t.id === selectedTxnId
-          ? {
-              ...t,
-              name: accountName.trim(),
-              contactPerson: contactPerson.trim(),
-              mobile: phoneNumber.trim(),
-              nicNtn: nicNtn.trim(),
-            }
-          : t
-      );
-      const updatedData = { ...coaData, transactionalAccounts: updatedTxns };
-      setCoaData(updatedData);
-      saveCOAData(updatedData);
-      setFormMode('VIEW');
+      const activeTxn = coaData.transactionalAccounts.find((t) => t.id === selectedTxnId);
+      const activeCtrl = coaData.controlAccounts.find((c) => c.id === selectedControlId);
+      const targetPgId = activeTxn ? activeTxn.pgId : (activeCtrl ? activeCtrl.pgId : null);
+
+      if (!targetPgId) {
+        alert('Target account PostgreSQL reference not found.');
+        return;
+      }
+
+      try {
+        await accountsApi.updateAccountName(targetPgId, accountName.trim());
+        await fetchAccounts();
+        setFormMode('VIEW');
+      } catch (err) {
+        console.error('Failed to update account:', err);
+        alert(err.message || 'Failed to update account name in database.');
+      }
     }
   };
 
@@ -285,8 +325,14 @@ export default function ChartOfAccountsPage({ onNavigate }) {
     }
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = async () => {
     if (!selectedTxnId) return;
+
+    const activeTxn = coaData.transactionalAccounts.find((t) => t.id === selectedTxnId);
+    if (!activeTxn || !activeTxn.pgId) {
+      alert('Target account PostgreSQL reference not found.');
+      return;
+    }
 
     // Check for existing ledger postings for referential integrity
     const hasPostings = ledger.some((entry) => entry.accountId === selectedTxnId);
@@ -298,28 +344,27 @@ export default function ChartOfAccountsPage({ onNavigate }) {
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete Account "${accountName}" (${selectedTxnId})?`
+      `Are you sure you want to deactivate Account "${accountName}" (${selectedTxnId}) in PostgreSQL database?`
     );
     if (!confirmed) return;
 
-    const updatedTxns = coaData.transactionalAccounts.filter(
-      (t) => t.id !== selectedTxnId
-    );
-    const updatedData = { ...coaData, transactionalAccounts: updatedTxns };
-    setCoaData(updatedData);
-    saveCOAData(updatedData);
-
-    const remaining = updatedTxns.filter(
-      (t) => t.controlAccountId === selectedControlId
-    );
-    setSelectedTxnId(remaining[0] ? remaining[0].id : null);
-    setFormMode('VIEW');
+    try {
+      await accountsApi.deactivateAccount(activeTxn.pgId);
+      await fetchAccounts();
+      const remaining = coaData.transactionalAccounts.filter(
+        (t) => t.controlAccountId === selectedControlId && t.id !== selectedTxnId
+      );
+      setSelectedTxnId(remaining[0] ? remaining[0].id : null);
+      setFormMode('VIEW');
+    } catch (err) {
+      console.error('Failed to deactivate account:', err);
+      alert(err.message || 'Failed to deactivate account in database.');
+    }
   };
 
-  const handleRefresh = () => {
-    const refreshed = loadCOAData();
+  const handleRefresh = async () => {
+    await fetchAccounts();
     const refreshedLedger = loadLedger();
-    setCoaData(refreshed);
     setLedger(refreshedLedger);
     setFormMode('VIEW');
   };

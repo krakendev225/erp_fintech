@@ -1,0 +1,445 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountLevel {
+  TYPE
+  SUB_TYPE
+  CONTROL
+  TRANSACTIONAL
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum NormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum ReportRole {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  CONTRA_REVENUE
+  PURCHASE
+  CONTRA_PURCHASE
+  EXPENSE
+  CAPITAL
+}
+
+enum VoucherType {
+  PV
+  RV
+  JV
+  PST
+  SST
+  PRT
+  SRT
+}
+
+enum UserRole {
+  ADMIN
+  ACCOUNTANT
+  INVENTORY_MANAGER
+  VIEWER
+}
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  email        String?   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole  @default(VIEWER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions Session[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id            String        @id @default(uuid())
+  code          String        @unique
+  name          String
+  level         AccountLevel
+  accountType   AccountType
+  parentId      String?
+  normalBalance NormalBalance?
+  reportRole    ReportRole?
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  parent   Account?  @relation("AccountToAccount", fields: [parentId], references: [id], onDelete: Restrict)
+  children Account[] @relation("AccountToAccount")
+
+  voucherLines             VoucherLine[]
+  openingBalances          OpeningBalance[]
+  purchaseInvoicesPurchases PurchaseInvoice[] @relation("PurchaseAccount")
+  purchaseInvoicesSuppliers PurchaseInvoice[] @relation("SupplierAccount")
+  salesInvoicesSales       SalesInvoice[]    @relation("SalesAccount")
+  salesInvoicesCustomers   SalesInvoice[]    @relation("CustomerAccount")
+  purchaseReturnsReturns   PurchaseReturn[]  @relation("PurchaseReturnAccount")
+  purchaseReturnsSuppliers PurchaseReturn[]  @relation("SupplierReturnAccount")
+  salesReturnsReturns      SalesReturn[]     @relation("SalesReturnAccount")
+  salesReturnsCustomers    SalesReturn[]     @relation("CustomerReturnAccount")
+
+  @@index([code])
+  @@index([parentId])
+  @@map("accounts")
+}
+
+model Voucher {
+  id            String      @id @default(uuid())
+  voucherType   VoucherType
+  voucherNumber String
+  voucherDate   DateTime    @db.Date
+  description   String?
+  reference     String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  lines           VoucherLine[]
+  stockMovements  StockMovement[]
+  purchaseInvoice PurchaseInvoice?
+  salesInvoice    SalesInvoice?
+  purchaseReturn  PurchaseReturn?
+  salesReturn     SalesReturn?
+
+  @@unique([voucherType, voucherNumber])
+  @@index([voucherType, voucherNumber])
+  @@index([voucherDate])
+  @@map("vouchers")
+}
+
+model VoucherLine {
+  id            String   @id @default(uuid())
+  voucherId     String
+  accountId     String
+  description   String?
+  billReference String?
+  debit         Decimal  @db.Decimal(18, 2)
+  credit        Decimal  @db.Decimal(18, 2)
+  lineOrder     Int
+  createdAt     DateTime @default(now())
+
+  voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([voucherId])
+  @@index([accountId])
+  @@index([accountId, lineOrder])
+  @@map("voucher_lines")
+}
+
+model OpeningBalance {
+  id            String   @id @default(uuid())
+  accountId     String
+  effectiveDate DateTime @db.Date
+  debit         Decimal  @db.Decimal(18, 2)
+  credit        Decimal  @db.Decimal(18, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([accountId, effectiveDate])
+  @@map("opening_balances")
+}
+
+model VoucherSequence {
+  voucherType     VoucherType @id
+  currentSequence Int         @default(0)
+  updatedAt       DateTime    @updatedAt
+
+  @@map("voucher_sequences")
+}
+
+model MigrationMapping {
+  id         String   @id @default(uuid())
+  entityType String
+  legacyId   String
+  targetId   String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  @@unique([entityType, legacyId])
+  @@map("migration_mappings")
+}
+
+model StockItem {
+  id              String   @id @default(uuid())
+  itemCode        String   @unique
+  barcode         String?
+  itemName        String
+  unit            String   @default("Pcs")
+  purchaseRate    Decimal  @db.Decimal(18, 2)
+  saleRate        Decimal  @db.Decimal(18, 2)
+  openingQuantity Decimal  @db.Decimal(18, 4)
+  openingRate     Decimal  @db.Decimal(18, 2)
+  reorderLevel    Decimal  @db.Decimal(18, 4)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  stockMovements      StockMovement[]
+  purchaseInvoiceLines PurchaseInvoiceLine[]
+  salesInvoiceLines    SalesInvoiceLine[]
+  purchaseReturnLines  PurchaseReturnLine[]
+  salesReturnLines     SalesReturnLine[]
+
+  @@index([itemCode])
+  @@map("stock_items")
+}
+
+model StockMovement {
+  id           String      @id @default(uuid())
+  itemId       String
+  movementDate DateTime    @db.Date
+  voucherType  VoucherType
+  voucherId    String?
+  quantityIn   Decimal     @db.Decimal(18, 4)
+  quantityOut  Decimal     @db.Decimal(18, 4)
+  rate         Decimal     @db.Decimal(18, 2)
+  amount       Decimal     @db.Decimal(18, 2)
+  description  String?
+  createdAt    DateTime    @default(now())
+
+  item    StockItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  voucher Voucher?  @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+
+  @@index([itemId])
+  @@index([voucherId])
+  @@index([movementDate])
+  @@index([itemId, movementDate])
+  @@map("stock_movements")
+}
+
+model PurchaseInvoice {
+  id                String   @id @default(uuid())
+  voucherId         String   @unique
+  voucherUid        String
+  dueDate           DateTime @db.Date
+  billNo            String?
+  purchaseAccountId String
+  supplierAccountId String
+  description       String?
+  totalQuantity     Decimal  @db.Decimal(18, 4)
+  totalAmount       Decimal  @db.Decimal(18, 2)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  voucher         Voucher               @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  purchaseAccount Account               @relation("PurchaseAccount", fields: [purchaseAccountId], references: [id], onDelete: Restrict)
+  supplierAccount Account               @relation("SupplierAccount", fields: [supplierAccountId], references: [id], onDelete: Restrict)
+  lines           PurchaseInvoiceLine[]
+  returns         PurchaseReturn[]
+
+  @@index([dueDate])
+  @@map("purchase_invoices")
+}
+
+model PurchaseInvoiceLine {
+  id               String  @id @default(uuid())
+  invoiceId        String
+  itemId           String
+  itemCodeSnapshot String
+  itemNameSnapshot String
+  unitSnapshot     String
+  quantity         Decimal @db.Decimal(18, 4)
+  rate             Decimal @db.Decimal(18, 2)
+  amount           Decimal @db.Decimal(18, 2)
+  lineOrder        Int
+
+  invoice            PurchaseInvoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item               StockItem            @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  purchaseReturnLines PurchaseReturnLine[]
+
+  @@index([invoiceId])
+  @@index([itemId])
+  @@map("purchase_invoice_lines")
+}
+
+model SalesInvoice {
+  id                String   @id @default(uuid())
+  voucherId         String   @unique
+  voucherUid        String
+  dueDate           DateTime @db.Date
+  salesAccountId    String
+  customerAccountId String
+  description       String?
+  totalQuantity     Decimal  @db.Decimal(18, 4)
+  totalAmount       Decimal  @db.Decimal(18, 2)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  voucher         Voucher            @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  salesAccount    Account            @relation("SalesAccount", fields: [salesAccountId], references: [id], onDelete: Restrict)
+  customerAccount Account            @relation("CustomerAccount", fields: [customerAccountId], references: [id], onDelete: Restrict)
+  lines           SalesInvoiceLine[]
+  returns         SalesReturn[]
+
+  @@index([dueDate])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceLine {
+  id               String  @id @default(uuid())
+  invoiceId        String
+  itemId           String
+  itemCodeSnapshot String
+  itemNameSnapshot String
+  unitSnapshot     String
+  quantity         Decimal @db.Decimal(18, 4)
+  rate             Decimal @db.Decimal(18, 2)
+  amount           Decimal @db.Decimal(18, 2)
+  lineOrder        Int
+
+  invoice         SalesInvoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item            StockItem         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  salesReturnLines SalesReturnLine[]
+
+  @@index([invoiceId])
+  @@index([itemId])
+  @@map("sales_invoice_lines")
+}
+
+model PurchaseReturn {
+  id                       String   @id @default(uuid())
+  voucherId                String   @unique
+  voucherUid               String
+  returnDate               DateTime @db.Date
+  originalInvoiceId        String
+  purchaseReturnAccountId String
+  supplierAccountId        String
+  description              String?
+  totalQuantity            Decimal  @db.Decimal(18, 4)
+  totalAmount              Decimal  @db.Decimal(18, 2)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  voucher               Voucher              @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  originalInvoice       PurchaseInvoice      @relation(fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  purchaseReturnAccount Account              @relation("PurchaseReturnAccount", fields: [purchaseReturnAccountId], references: [id], onDelete: Restrict)
+  supplierAccount       Account              @relation("SupplierReturnAccount", fields: [supplierAccountId], references: [id], onDelete: Restrict)
+  lines                 PurchaseReturnLine[]
+
+  @@index([returnDate])
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnLine {
+  id                    String  @id @default(uuid())
+  returnId              String
+  originalInvoiceLineId String
+  itemId                String
+  itemCodeSnapshot      String
+  itemNameSnapshot      String
+  unitSnapshot          String
+  quantity              Decimal @db.Decimal(18, 4)
+  rate                  Decimal @db.Decimal(18, 2)
+  amount                Decimal @db.Decimal(18, 2)
+  lineOrder             Int
+
+  purchaseReturn      PurchaseReturn      @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  originalInvoiceLine PurchaseInvoiceLine @relation(fields: [originalInvoiceLineId], references: [id], onDelete: Restrict)
+  item                StockItem           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([returnId])
+  @@index([originalInvoiceLineId])
+  @@map("purchase_return_lines")
+}
+
+model SalesReturn {
+  id                    String   @id @default(uuid())
+  voucherId             String   @unique
+  voucherUid            String
+  returnDate            DateTime @db.Date
+  originalInvoiceId     String
+  salesReturnAccountId  String
+  customerAccountId     String
+  description           String?
+  totalQuantity         Decimal  @db.Decimal(18, 4)
+  totalAmount           Decimal  @db.Decimal(18, 2)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  voucher            Voucher           @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  originalInvoice    SalesInvoice      @relation(fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  salesReturnAccount Account           @relation("SalesReturnAccount", fields: [salesReturnAccountId], references: [id], onDelete: Restrict)
+  customerAccount    Account           @relation("CustomerReturnAccount", fields: [customerAccountId], references: [id], onDelete: Restrict)
+  lines              SalesReturnLine[]
+
+  @@index([returnDate])
+  @@map("sales_returns")
+}
+
+model SalesReturnLine {
+  id                    String  @id @default(uuid())
+  returnId              String
+  originalInvoiceLineId String
+  itemId                String
+  itemCodeSnapshot      String
+  itemNameSnapshot      String
+  unitSnapshot          String
+  quantity              Decimal @db.Decimal(18, 4)
+  rate                  Decimal @db.Decimal(18, 2)
+  amount                Decimal @db.Decimal(18, 2)
+  lineOrder             Int
+
+  salesReturn         SalesReturn      @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  originalInvoiceLine SalesInvoiceLine @relation(fields: [originalInvoiceLineId], references: [id], onDelete: Restrict)
+  item                StockItem        @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([returnId])
+  @@index([originalInvoiceLineId])
+  @@map("sales_return_lines")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  username   String?
+  action     String
+  entity     String
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}

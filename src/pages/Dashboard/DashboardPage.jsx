@@ -12,10 +12,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
-import { loadSalesInvoices } from '../../storage/salesInvoiceStorage.js';
-import { loadLedger } from '../../storage/voucherStorage.js';
-import { getAllStockItems, getCurrentStockQuantity } from '../../storage/stockStorage.js';
-import { loadCOAData } from '../../storage/coaStorage.js';
+import { reportsApi } from '../../api/reports.js';
+import { transformPostgresAccountsToCOATree } from '../../storage/coaStorage.js';
 import { calculateProfitAndLoss, formatCurrency } from '../../utils/financialReportHelper.js';
 
 export default function DashboardPage({ onNavigate }) {
@@ -29,65 +27,97 @@ export default function DashboardPage({ onNavigate }) {
   const [lowStockItems, setLowStockItems] = useState([]);
 
   useEffect(() => {
-    const todayIso = new Date().toISOString().split('T')[0];
-    const yearStartIso = `${new Date().getFullYear()}-01-01`;
+    const loadDashboardData = async () => {
+      try {
+        const todayIso = new Date().toISOString().split('T')[0];
+        const yearStartIso = `${new Date().getFullYear()}-01-01`;
 
-    const invoices = loadSalesInvoices();
-    setSalesInvoices(invoices);
+        const [invoices, ledger, items, movements, pgAccounts] = await Promise.all([
+          reportsApi.getSalesInvoices(),
+          reportsApi.getAllLedgerEntries(),
+          reportsApi.getStockItems(),
+          reportsApi.getStockMovements(),
+          reportsApi.getAccounts(),
+        ]);
 
-    // Calculate today's sales and invoice count strictly from actual stored invoices
-    const todayInvoices = invoices.filter((inv) => inv.voucherDate === todayIso);
-    const todaySum = todayInvoices.reduce(
-      (sum, inv) => sum + (Number(inv.totalAmount) || 0),
-      0
-    );
-    setTodaySales(todaySum);
-    setTodayInvoiceCount(todayInvoices.length);
+        const invs = invoices || [];
+        const entries = ledger || [];
+        const masterItems = items || [];
+        const movs = movements || [];
+        const accounts = pgAccounts || [];
 
-    // Calculate Cash in Hand (1110001) from real ledger postings
-    const ledger = loadLedger();
-    let cashSum = 0;
-    ledger.forEach((entry) => {
-      if (entry.accountId === '1110001') {
-        cashSum += (Number(entry.debit) || 0) - (Number(entry.credit) || 0);
+        setSalesInvoices(invs);
+
+        // Today's sales (Application ISO date YYYY-MM-DD rule)
+        const todayInvoices = invs.filter((inv) => inv.voucherDate && inv.voucherDate.startsWith(todayIso));
+        const todaySum = todayInvoices.reduce(
+          (sum, inv) => sum + (Number(inv.totalAmount) || 0),
+          0
+        );
+        setTodaySales(todaySum);
+        setTodayInvoiceCount(todayInvoices.length);
+
+        // Cash in Hand balance from PostgreSQL ledger
+        const cashAcc = accounts.find((a) => a.code === '1110001');
+        const cashAccId = cashAcc ? cashAcc.id : '1110001';
+        let cashSum = 0;
+        entries.forEach((entry) => {
+          if (entry.accountId === cashAccId || entry.accountCode === '1110001') {
+            cashSum += (Number(entry.debit) || 0) - (Number(entry.credit) || 0);
+          }
+        });
+        setCashBalance(cashSum);
+
+        // Active stock items count
+        setStockItemCount(masterItems.length);
+
+        // Stock quantity lookup map from StockMovement
+        const stockQtyMap = {};
+        masterItems.forEach((item) => {
+          stockQtyMap[item.id] = Number(item.openingQuantity) || 0;
+          if (item.itemCode) stockQtyMap[item.itemCode] = Number(item.openingQuantity) || 0;
+        });
+
+        movs.forEach((m) => {
+          const key = m.itemId || m.itemCode;
+          if (key && stockQtyMap[key] !== undefined) {
+            stockQtyMap[key] += (Number(m.quantityIn) || 0) - (Number(m.quantityOut) || 0);
+          }
+        });
+
+        const computedLowStock = masterItems
+          .filter((item) => item.isActive !== false)
+          .map((item) => {
+            const qty = stockQtyMap[item.id] !== undefined ? stockQtyMap[item.id] : (stockQtyMap[item.itemCode] || 0);
+            const threshold = Number(item.minQty || item.minQuantity || item.reorderLevel || 5);
+            return {
+              ...item,
+              currentQty: qty,
+              threshold,
+            };
+          })
+          .filter((item) => item.currentQty <= item.threshold);
+
+        setLowStockItems(computedLowStock);
+
+        // P&L and profit margin calculation
+        const coaTree = transformPostgresAccountsToCOATree(accounts);
+        const pl = calculateProfitAndLoss(coaTree, entries, yearStartIso, todayIso);
+        setNetProfit(pl.netProfitOrLoss);
+
+        const grossSalesRevenue = Number(pl.income?.grossSales || pl.totalRevenue || 0);
+        if (grossSalesRevenue > 0) {
+          const margin = ((pl.netProfitOrLoss / grossSalesRevenue) * 100).toFixed(1);
+          setProfitMargin(margin);
+        } else {
+          setProfitMargin('0.0');
+        }
+      } catch (err) {
+        console.error('Error loading Dashboard metrics from PostgreSQL:', err);
       }
-    });
-    setCashBalance(cashSum);
+    };
 
-    // Stock items and dynamic low-stock computation strictly from real database
-    const items = getAllStockItems();
-    setStockItemCount(items.length);
-
-    // Dynamic Low-Stock Detection:
-    // Evaluate active items where current stock quantity <= reorder threshold (default 5 or item.minQty)
-    const computedLowStock = items
-      .filter((item) => item.isActive !== false)
-      .map((item) => {
-        const qty = getCurrentStockQuantity(item.id);
-        const threshold = Number(item.minQty || item.minQuantity || item.reorderLevel || 5);
-        return {
-          ...item,
-          currentQty: qty,
-          threshold,
-        };
-      })
-      .filter((item) => item.currentQty <= item.threshold);
-
-    setLowStockItems(computedLowStock);
-
-    // Profit & Loss calculation for year
-    const coa = loadCOAData();
-    const pl = calculateProfitAndLoss(coa, ledger, yearStartIso, todayIso);
-    setNetProfit(pl.netProfitOrLoss);
-
-    // Compute Profit Margin
-    const totalSalesRevenue = Number(pl.totalRevenue) || 0;
-    if (totalSalesRevenue > 0) {
-      const margin = ((pl.netProfitOrLoss / totalSalesRevenue) * 100).toFixed(1);
-      setProfitMargin(margin);
-    } else {
-      setProfitMargin('0.0');
-    }
+    loadDashboardData();
   }, []);
 
   const recentSales = salesInvoices.slice(-6).reverse();

@@ -5,25 +5,20 @@ import {
   getCustomerAccounts,
   getAllTransactionalAccounts,
 } from '../../storage/coaStorage';
-import {
-  getActiveStockItems,
-  getAllStockItems,
-  getCurrentStockQuantity,
-} from '../../storage/stockStorage';
+import { getActiveStockItems, getAllStockItems } from '../../storage/stockStorage';
 import {
   loadSalesInvoices,
+  syncSalesInvoicesFromPostgres,
   getNextSalesInvoiceNumber,
   getNextSalesVoucherUid,
   getCustomerBalance,
-  postSalesInvoice,
-  updateSalesInvoice,
-  deleteSalesInvoice,
 } from '../../storage/salesInvoiceStorage';
+import { invoicesApi } from '../../api/invoices';
 
 export default function SalesInvoicePage({ targetVoucherNo }) {
   const [invoices, setInvoices] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
-  const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD', 'EDIT'
+  const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD'
 
   // Lookups
   const [salesAccounts, setSalesAccounts] = useState([]);
@@ -34,10 +29,11 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   // Form Fields
   const todayIso = new Date().toISOString().split('T')[0];
   const [voucherUid, setVoucherUid] = useState('1001');
-  const [voucherNo, setVoucherNo] = useState('SI-000001');
+  const [voucherNo, setVoucherNo] = useState('SST-000001');
   const [voucherDate, setVoucherDate] = useState(todayIso);
+  const [dueDate, setDueDate] = useState(todayIso);
   const [salesPerson, setSalesPerson] = useState('');
-  const [location, setLocation] = useState('Main Store');
+  const [location, setLocation] = useState('');
   const [billNo, setBillNo] = useState('');
   const [salesAccountId, setSalesAccountId] = useState('');
   const [customerAccountId, setCustomerAccountId] = useState('');
@@ -49,8 +45,8 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
 
   const reloadLookups = () => {
     const sAccs = getSalesAccounts();
-    const cAccs = getCustomerAccounts();
     const allCOA = getAllTransactionalAccounts();
+    const cAccs = getCustomerAccounts();
     const activeItems = getActiveStockItems();
     const allItems = getAllStockItems();
 
@@ -65,8 +61,16 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
     };
   };
 
-  const loadInvoicesAndInit = () => {
+  const fetchAndSyncInvoices = async () => {
     const defaults = reloadLookups();
+    try {
+      const data = await invoicesApi.getSalesInvoices();
+      if (Array.isArray(data)) {
+        syncSalesInvoicesFromPostgres(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch sales invoices from API:', err);
+    }
     const loaded = loadSalesInvoices();
     setInvoices(loaded);
 
@@ -93,7 +97,7 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   };
 
   useEffect(() => {
-    loadInvoicesAndInit();
+    fetchAndSyncInvoices();
   }, [targetVoucherNo]);
 
   // Update customer balance whenever customerAccountId changes
@@ -111,8 +115,9 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
     setVoucherUid(getNextSalesVoucherUid());
     setVoucherNo(getNextSalesInvoiceNumber());
     setVoucherDate(todayIso);
+    setDueDate(todayIso);
     setSalesPerson('');
-    setLocation('Main Store');
+    setLocation('');
     setBillNo('');
     setSalesAccountId(defaultSalesAccId || salesAccounts[0]?.id || '');
     setCustomerAccountId(defaultCustAccId || customerAccounts[0]?.id || '');
@@ -133,11 +138,12 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
 
   const displayInvoice = (inv) => {
     setFormMode('VIEW');
-    setVoucherUid(inv.voucherUid || '1001');
+    setVoucherUid(inv.voucherUid || '1000');
     setVoucherNo(inv.voucherNo);
     setVoucherDate(inv.voucherDate);
+    setDueDate(inv.dueDate || inv.voucherDate);
     setSalesPerson(inv.salesPerson || '');
-    setLocation(inv.location || 'Main Store');
+    setLocation(inv.location || '');
     setBillNo(inv.billNo || '');
     setSalesAccountId(inv.salesAccountId);
     setCustomerAccountId(inv.customerAccountId);
@@ -191,13 +197,13 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   const handleItemSelect = (index, itemId) => {
     setLines((prev) => {
       const updated = [...prev];
-      const stockItem = allStockMaster.find((it) => it.id === itemId || it.itemCode === itemId);
+      const stockItem = allStockMaster.find((it) => it.id === itemId || it.pgId === itemId || it.itemCode === itemId);
       if (stockItem) {
         const qty = parseFloat(updated[index].quantity) || 1;
         const rate = stockItem.saleRate || 0;
         updated[index] = {
           ...updated[index],
-          itemId: stockItem.id,
+          itemId: stockItem.pgId || stockItem.id,
           itemCode: stockItem.itemCode,
           itemName: stockItem.itemName,
           unit: stockItem.unit || 'Pcs',
@@ -231,58 +237,34 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   };
 
   // Action Handlers
-  const handleSave = () => {
+  const handleSave = async () => {
     try {
       const payload = {
-        voucherUid,
         voucherDate,
-        salesPerson,
-        location,
-        billNo,
+        dueDate,
         salesAccountId,
         customerAccountId,
         description,
         lines: lines.map((l) => ({
-          id: l.id,
           itemId: l.itemId,
-          itemCode: l.itemCode,
-          itemName: l.itemName,
-          unit: l.unit,
-          quantity: l.quantity,
-          rate: l.rate,
-          amount: l.amount,
+          quantity: parseFloat(l.quantity) || 0,
+          rate: parseFloat(l.rate) || 0,
         })),
       };
 
       if (formMode === 'ADD') {
-        const result = postSalesInvoice(payload);
+        const result = await invoicesApi.createSalesInvoice(payload);
+        const createdVoucher = result.voucher;
         alert(
-          `Sales Invoice ${result.invoice.voucherNo} saved successfully!\n` +
-            `Total Quantity: ${result.invoice.totalQuantity} | Total Amount: Rs. ${result.invoice.totalAmount.toLocaleString()}\n` +
+          `Sales Invoice ${createdVoucher.voucherNumber} posted successfully!\n` +
             `Ledger & Stock Movements updated.`
         );
-        const updatedList = loadSalesInvoices();
-        setInvoices(updatedList);
-        setCurrentIndex(updatedList.length - 1);
-        displayInvoice(result.invoice);
-      } else if (formMode === 'EDIT') {
-        const result = updateSalesInvoice(voucherNo, payload);
-        alert(`Sales Invoice ${result.invoice.voucherNo} updated successfully!`);
-        const updatedList = loadSalesInvoices();
-        setInvoices(updatedList);
-        displayInvoice(result.invoice);
+
+        await fetchAndSyncInvoices();
       }
     } catch (err) {
-      alert(`Validation Error: ${err.message}`);
+      alert(`Validation / Server Error: ${err.message}`);
     }
-  };
-
-  const handleEdit = () => {
-    if (invoices.length === 0 || currentIndex === -1) {
-      alert('No invoice loaded to edit.');
-      return;
-    }
-    setFormMode('EDIT');
   };
 
   const handleCancel = () => {
@@ -290,37 +272,6 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
       displayInvoice(invoices[currentIndex]);
     } else {
       initNewInvoice();
-    }
-  };
-
-  const handleDelete = () => {
-    if (invoices.length === 0 || currentIndex === -1) {
-      alert('No invoice selected to delete.');
-      return;
-    }
-
-    const currentInv = invoices[currentIndex];
-    if (
-      window.confirm(
-        `Are you sure you want to delete Sales Invoice "${currentInv.voucherNo}"? This will reverse all ledger entries and stock movements.`
-      )
-    ) {
-      try {
-        deleteSalesInvoice(currentInv.voucherNo);
-        alert(`Sales Invoice ${currentInv.voucherNo} deleted successfully.`);
-        const updated = loadSalesInvoices();
-        setInvoices(updated);
-        if (updated.length > 0) {
-          const nextIdx = Math.max(0, currentIndex - 1);
-          setCurrentIndex(nextIdx);
-          displayInvoice(updated[nextIdx]);
-        } else {
-          setCurrentIndex(-1);
-          initNewInvoice();
-        }
-      } catch (err) {
-        alert(`Delete Error: ${err.message}`);
-      }
     }
   };
 
@@ -357,7 +308,7 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   };
 
   const handleFind = () => {
-    const searchNo = prompt('Enter Sales Invoice No to find (e.g. SI-000001):');
+    const searchNo = prompt('Enter Sales Invoice No to find (e.g. SST-000001):');
     if (!searchNo) return;
     const foundIdx = invoices.findIndex(
       (inv) =>
@@ -418,42 +369,29 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
                 />
               </div>
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+                <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Due Date *</span>
+                <input
+                  type="date"
+                  className="erp-filter-input"
+                  style={{ width: '100%' }}
+                  value={dueDate}
+                  disabled={isReadOnly}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+              </div>
+              <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Sales Person</span>
                 <input
                   type="text"
                   className="erp-filter-input"
                   style={{ width: '100%' }}
-                  placeholder="e.g. Counter 1"
+                  placeholder="e.g. John Doe"
                   value={salesPerson}
                   disabled={isReadOnly}
                   onChange={(e) => setSalesPerson(e.target.value)}
                 />
               </div>
-              <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-                <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Location / Store</span>
-                <input
-                  type="text"
-                  className="erp-filter-input"
-                  style={{ width: '100%' }}
-                  placeholder="e.g. Main Store"
-                  value={location}
-                  disabled={isReadOnly}
-                  onChange={(e) => setLocation(e.target.value)}
-                />
-              </div>
 
-              <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-                <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Bill / Delivery No.</span>
-                <input
-                  type="text"
-                  className="erp-filter-input"
-                  style={{ width: '100%' }}
-                  placeholder="e.g. D-00192"
-                  value={billNo}
-                  disabled={isReadOnly}
-                  onChange={(e) => setBillNo(e.target.value)}
-                />
-              </div>
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Sales A/c *</span>
                 <select
@@ -465,7 +403,7 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
                 >
                   {salesAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.id} — {acc.name}
+                      {acc.code || acc.id} — {acc.name}
                     </option>
                   ))}
                 </select>
@@ -481,12 +419,11 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
                 >
                   {customerAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.id} — {acc.name}
+                      {acc.code || acc.id} — {acc.name}
                     </option>
                   ))}
                 </select>
               </div>
-
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Customer Current Bal.</span>
                 <input
@@ -495,19 +432,20 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
                   style={{
                     width: '100%',
                     fontWeight: '600',
-                    color: customerBalDisplay.includes('Dr') ? '#10B981' : customerBalDisplay.includes('Cr') ? '#EF4444' : '#1A1716',
+                    color: customerBalDisplay.includes('Dr') ? '#10B981' : '#EF4444',
                   }}
                   readOnly
                   value={`Rs. ${customerBalDisplay}`}
                 />
               </div>
-              <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start', gridColumn: 'span 2' }}>
+
+              <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start', gridColumn: 'span 3' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Description / Narration</span>
                 <input
                   type="text"
                   className="erp-filter-input"
                   style={{ width: '100%' }}
-                  placeholder="e.g. Counter sale of items"
+                  placeholder="e.g. Sales invoice to customer"
                   value={description}
                   disabled={isReadOnly}
                   onChange={(e) => setDescription(e.target.value)}
@@ -542,102 +480,73 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {lines.map((line, idx) => {
-                      const currentAvail = line.itemId
-                        ? getCurrentStockQuantity(line.itemId, {
-                            excludeVoucherNo: formMode === 'EDIT' ? voucherNo : null,
-                            excludeVoucherType: 'Sales Invoice',
-                          })
-                        : null;
-
-                      return (
-                        <tr key={line.id || idx}>
-                          <td>
-                            <span className="erp-type-badge">{line.itemCode || '—'}</span>
-                          </td>
-                          <td>
-                            {isReadOnly ? (
-                              <span style={{ fontWeight: '500' }}>{line.itemName || line.itemCode}</span>
-                            ) : (
-                              <div>
-                                <select
-                                  className="erp-filter-select"
-                                  style={{ width: '100%' }}
-                                  value={line.itemId}
-                                  onChange={(e) => handleItemSelect(idx, e.target.value)}
-                                >
-                                  <option value="">-- Select Stock Item --</option>
-                                  {activeStockItems.map((item) => {
-                                    const avail = getCurrentStockQuantity(item.id, {
-                                      excludeVoucherNo: formMode === 'EDIT' ? voucherNo : null,
-                                      excludeVoucherType: 'Sales Invoice',
-                                    });
-                                    return (
-                                      <option key={item.id} value={item.id}>
-                                        {item.itemCode} — {item.itemName} (Avail: {avail} {item.unit})
-                                      </option>
-                                    );
-                                  })}
-                                </select>
-                                {line.itemId && (
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      marginTop: '2px',
-                                      color: currentAvail > 0 ? '#10B981' : '#EF4444',
-                                      fontWeight: '600',
-                                    }}
-                                  >
-                                    Available Stock: {currentAvail} {line.unit || 'Pcs'}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                          <td>
-                            <input
-                              type="number"
-                              min="0.01"
-                              step="any"
-                              className="erp-filter-input"
-                              style={{ width: '100%', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: '600' }}
-                              value={line.quantity}
-                              disabled={isReadOnly}
-                              onChange={(e) => handleLineFieldChange(idx, 'quantity', e.target.value)}
-                            />
-                          </td>
-                          <td style={{ textAlign: 'center' }}>{line.unit || 'Pcs'}</td>
-                          <td>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              className="erp-filter-input"
-                              style={{ width: '100%', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
-                              value={line.rate}
-                              disabled={isReadOnly}
-                              onChange={(e) => handleLineFieldChange(idx, 'rate', e.target.value)}
-                            />
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: '700', fontVariantNumeric: 'tabular-nums', color: '#1A1716' }}>
-                            Rs. {Number(line.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          {!isReadOnly && (
-                            <td style={{ textAlign: 'center' }}>
-                              <button
-                                className="erp-btn-secondary"
-                                onClick={() => handleRemoveLine(idx)}
-                                disabled={lines.length <= 1}
-                                title="Delete line"
-                                style={{ padding: '4px 8px', color: '#EF4444' }}
-                              >
-                                ✕
-                              </button>
-                            </td>
+                    {lines.map((line, idx) => (
+                      <tr key={line.id || idx}>
+                        <td>
+                          <span className="erp-type-badge">{line.itemCode || '—'}</span>
+                        </td>
+                        <td>
+                          {isReadOnly ? (
+                            <span style={{ fontWeight: '500' }}>{line.itemName || line.itemCode}</span>
+                          ) : (
+                            <select
+                              className="erp-filter-select"
+                              style={{ width: '100%' }}
+                              value={line.itemId}
+                              onChange={(e) => handleItemSelect(idx, e.target.value)}
+                            >
+                              <option value="">-- Select Stock Item --</option>
+                              {activeStockItems.map((item) => (
+                                <option key={item.id} value={item.pgId || item.id}>
+                                  {item.itemCode} — {item.itemName} ({item.unit})
+                                </option>
+                              ))}
+                            </select>
                           )}
-                        </tr>
-                      );
-                    })}
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            className="erp-filter-input"
+                            style={{ width: '100%', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: '600' }}
+                            value={line.quantity}
+                            disabled={isReadOnly}
+                            onChange={(e) => handleLineFieldChange(idx, 'quantity', e.target.value)}
+                          />
+                        </td>
+                        <td style={{ textAlign: 'center' }}>{line.unit || 'Pcs'}</td>
+                        <td>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            className="erp-filter-input"
+                            style={{ width: '100%', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                            value={line.rate}
+                            disabled={isReadOnly}
+                            onChange={(e) => handleLineFieldChange(idx, 'rate', e.target.value)}
+                          />
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: '700', fontVariantNumeric: 'tabular-nums', color: '#1A1716' }}>
+                          Rs. {Number(line.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        {!isReadOnly && (
+                          <td style={{ textAlign: 'center' }}>
+                            <button
+                              className="erp-btn-secondary"
+                              onClick={() => handleRemoveLine(idx)}
+                              disabled={lines.length <= 1}
+                              title="Delete line"
+                              style={{ padding: '4px 8px', color: '#EF4444' }}
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -689,26 +598,10 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
             <button
               className="erp-btn-secondary"
               style={{ width: '100%', justifyContent: 'center' }}
-              onClick={handleEdit}
-              disabled={formMode === 'EDIT' || invoices.length === 0}
-            >
-              ✏️ Edit
-            </button>
-            <button
-              className="erp-btn-secondary"
-              style={{ width: '100%', justifyContent: 'center' }}
               onClick={handleCancel}
               disabled={isReadOnly && formMode !== 'ADD'}
             >
               ↩ Cancel
-            </button>
-            <button
-              className="erp-btn-secondary"
-              style={{ width: '100%', justifyContent: 'center', color: '#EF4444' }}
-              onClick={handleDelete}
-              disabled={invoices.length === 0}
-            >
-              ❌ Delete
             </button>
             <button
               className="erp-btn-secondary"
@@ -722,14 +615,7 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
               style={{ width: '100%', justifyContent: 'center' }}
               onClick={() => window.print()}
             >
-              🖨️ Print (S)
-            </button>
-            <button
-              className="erp-btn-secondary"
-              style={{ width: '100%', justifyContent: 'center' }}
-              onClick={() => window.print()}
-            >
-              🖨️ Print (A/S)
+              🖨️ Print
             </button>
 
             <div style={{ margin: '8px 0', borderTop: '1px solid #E7E3DC' }}></div>

@@ -8,18 +8,17 @@ import {
 import { getActiveStockItems, getAllStockItems } from '../../storage/stockStorage';
 import {
   loadPurchaseInvoices,
+  syncPurchaseInvoicesFromPostgres,
   getNextPurchaseInvoiceNumber,
   getNextVoucherUid,
   getSupplierBalance,
-  postPurchaseInvoice,
-  updatePurchaseInvoice,
-  deletePurchaseInvoice,
 } from '../../storage/purchaseInvoiceStorage';
+import { invoicesApi } from '../../api/invoices';
 
 export default function PurchaseInvoicePage({ targetVoucherNo }) {
   const [invoices, setInvoices] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
-  const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD', 'EDIT'
+  const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD'
 
   // Lookups
   const [purchaseAccounts, setPurchaseAccounts] = useState([]);
@@ -30,7 +29,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   // Form Fields
   const todayIso = new Date().toISOString().split('T')[0];
   const [voucherUid, setVoucherUid] = useState('1001');
-  const [voucherNo, setVoucherNo] = useState('PI-000001');
+  const [voucherNo, setVoucherNo] = useState('PST-000001');
   const [voucherDate, setVoucherDate] = useState(todayIso);
   const [dueDate, setDueDate] = useState(todayIso);
   const [billNo, setBillNo] = useState('');
@@ -60,8 +59,16 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
     };
   };
 
-  const loadInvoicesAndInit = () => {
+  const fetchAndSyncInvoices = async () => {
     const defaults = reloadLookups();
+    try {
+      const data = await invoicesApi.getPurchaseInvoices();
+      if (Array.isArray(data)) {
+        syncPurchaseInvoicesFromPostgres(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch purchase invoices from API:', err);
+    }
     const loaded = loadPurchaseInvoices();
     setInvoices(loaded);
 
@@ -88,7 +95,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   };
 
   useEffect(() => {
-    loadInvoicesAndInit();
+    fetchAndSyncInvoices();
   }, [targetVoucherNo]);
 
   // Update supplier balance whenever supplierAccountId changes
@@ -184,13 +191,13 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   const handleItemSelect = (index, itemId) => {
     setLines((prev) => {
       const updated = [...prev];
-      const stockItem = allStockMaster.find((it) => it.id === itemId || it.itemCode === itemId);
+      const stockItem = allStockMaster.find((it) => it.id === itemId || it.pgId === itemId || it.itemCode === itemId);
       if (stockItem) {
         const qty = parseFloat(updated[index].quantity) || 1;
         const rate = stockItem.purchaseRate || 0;
         updated[index] = {
           ...updated[index],
-          itemId: stockItem.id,
+          itemId: stockItem.pgId || stockItem.id,
           itemCode: stockItem.itemCode,
           itemName: stockItem.itemName,
           unit: stockItem.unit || 'Pcs',
@@ -224,10 +231,9 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   };
 
   // Action Handlers
-  const handleSave = () => {
+  const handleSave = async () => {
     try {
       const payload = {
-        voucherUid,
         voucherDate,
         dueDate,
         billNo,
@@ -235,46 +241,25 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
         supplierAccountId,
         description,
         lines: lines.map((l) => ({
-          id: l.id,
           itemId: l.itemId,
-          itemCode: l.itemCode,
-          itemName: l.itemName,
-          unit: l.unit,
-          quantity: l.quantity,
-          rate: l.rate,
-          amount: l.amount,
+          quantity: parseFloat(l.quantity) || 0,
+          rate: parseFloat(l.rate) || 0,
         })),
       };
 
       if (formMode === 'ADD') {
-        const result = postPurchaseInvoice(payload);
+        const result = await invoicesApi.createPurchaseInvoice(payload);
+        const createdVoucher = result.voucher;
         alert(
-          `Purchase Invoice ${result.invoice.voucherNo} saved successfully!\n` +
-            `Total Quantity: ${result.invoice.totalQuantity} | Total Amount: Rs. ${result.invoice.totalAmount.toLocaleString()}\n` +
+          `Purchase Invoice ${createdVoucher.voucherNumber} posted successfully!\n` +
             `Ledger & Stock Movements updated.`
         );
-        const updatedList = loadPurchaseInvoices();
-        setInvoices(updatedList);
-        setCurrentIndex(updatedList.length - 1);
-        displayInvoice(result.invoice);
-      } else if (formMode === 'EDIT') {
-        const result = updatePurchaseInvoice(voucherNo, payload);
-        alert(`Purchase Invoice ${result.invoice.voucherNo} updated successfully!`);
-        const updatedList = loadPurchaseInvoices();
-        setInvoices(updatedList);
-        displayInvoice(result.invoice);
+
+        await fetchAndSyncInvoices();
       }
     } catch (err) {
-      alert(`Validation Error: ${err.message}`);
+      alert(`Validation / Server Error: ${err.message}`);
     }
-  };
-
-  const handleEdit = () => {
-    if (invoices.length === 0 || currentIndex === -1) {
-      alert('No invoice loaded to edit.');
-      return;
-    }
-    setFormMode('EDIT');
   };
 
   const handleCancel = () => {
@@ -282,37 +267,6 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
       displayInvoice(invoices[currentIndex]);
     } else {
       initNewInvoice();
-    }
-  };
-
-  const handleDelete = () => {
-    if (invoices.length === 0 || currentIndex === -1) {
-      alert('No invoice selected to delete.');
-      return;
-    }
-
-    const currentInv = invoices[currentIndex];
-    if (
-      window.confirm(
-        `Are you sure you want to delete Purchase Invoice "${currentInv.voucherNo}"? This will reverse all ledger entries and stock movements.`
-      )
-    ) {
-      try {
-        deletePurchaseInvoice(currentInv.voucherNo);
-        alert(`Purchase Invoice ${currentInv.voucherNo} deleted successfully.`);
-        const updated = loadPurchaseInvoices();
-        setInvoices(updated);
-        if (updated.length > 0) {
-          const nextIdx = Math.max(0, currentIndex - 1);
-          setCurrentIndex(nextIdx);
-          displayInvoice(updated[nextIdx]);
-        } else {
-          setCurrentIndex(-1);
-          initNewInvoice();
-        }
-      } catch (err) {
-        alert(`Delete Error: ${err.message}`);
-      }
     }
   };
 
@@ -349,7 +303,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   };
 
   const handleFind = () => {
-    const searchNo = prompt('Enter Purchase Invoice No to find (e.g. PI-000001):');
+    const searchNo = prompt('Enter Purchase Invoice No to find (e.g. PST-000001):');
     if (!searchNo) return;
     const foundIdx = invoices.findIndex(
       (inv) =>
@@ -444,7 +398,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
                 >
                   {purchaseAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.id} — {acc.name}
+                      {acc.code || acc.id} — {acc.name}
                     </option>
                   ))}
                 </select>
@@ -460,7 +414,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
                 >
                   {supplierAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.id} — {acc.name}
+                      {acc.code || acc.id} — {acc.name}
                     </option>
                   ))}
                 </select>
@@ -538,7 +492,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
                             >
                               <option value="">-- Select Stock Item --</option>
                               {activeStockItems.map((item) => (
-                                <option key={item.id} value={item.id}>
+                                <option key={item.id} value={item.pgId || item.id}>
                                   {item.itemCode} — {item.itemName} ({item.unit})
                                 </option>
                               ))}
@@ -639,26 +593,10 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
             <button
               className="erp-btn-secondary"
               style={{ width: '100%', justifyContent: 'center' }}
-              onClick={handleEdit}
-              disabled={formMode === 'EDIT' || invoices.length === 0}
-            >
-              ✏️ Edit
-            </button>
-            <button
-              className="erp-btn-secondary"
-              style={{ width: '100%', justifyContent: 'center' }}
               onClick={handleCancel}
               disabled={isReadOnly && formMode !== 'ADD'}
             >
               ↩ Cancel
-            </button>
-            <button
-              className="erp-btn-secondary"
-              style={{ width: '100%', justifyContent: 'center', color: '#EF4444' }}
-              onClick={handleDelete}
-              disabled={invoices.length === 0}
-            >
-              ❌ Delete
             </button>
             <button
               className="erp-btn-secondary"

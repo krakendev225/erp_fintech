@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { loadLedger } from '../../storage/voucherStorage.js';
-import { getAllTransactionalAccounts } from '../../storage/coaStorage.js';
+import { reportsApi } from '../../api/reports.js';
 import {
   getVoucherTypeCode,
   getDrilldownDestination,
@@ -33,24 +32,39 @@ export default function GeneralLedgerPage({
   const [ledgerData, setLedgerData] = useState([]);
   const [selectedRowId, setSelectedRowId] = useState(null);
 
+  const loadData = async () => {
+    try {
+      const [accs, entries] = await Promise.all([
+        reportsApi.getAccounts(),
+        reportsApi.getAllLedgerEntries(),
+      ]);
+      const txAccounts = (accs || []).filter((a) => a.level === 'TRANSACTIONAL');
+      setAllAccounts(txAccounts);
+      setLedgerData(entries || []);
+      const initialAccId = targetAccountId || (txAccounts.length > 0 ? txAccounts[0].id : '');
+      if (!selectedAccountId) {
+        setSelectedAccountId(initialAccId);
+      }
+    } catch (err) {
+      console.error('Error loading General Ledger from PostgreSQL:', err);
+    }
+  };
+
   useEffect(() => {
-    const accounts = getAllTransactionalAccounts();
-    setAllAccounts(accounts);
-    
-    const initialAccId = targetAccountId || (accounts.length > 0 ? accounts[0].id : '');
     const initialFromDate = targetFromDate || yearStartIso;
     const initialToDate = targetToDate || todayIso;
+    const initialAccId = targetAccountId || '';
 
-    setSelectedAccountId(initialAccId);
     setFromDate(initialFromDate);
     setToDate(initialToDate);
+    if (initialAccId) setSelectedAccountId(initialAccId);
 
     setAppliedFilters({
       accountId: initialAccId,
       fromDate: initialFromDate,
       toDate: initialToDate,
     });
-    setLedgerData(loadLedger());
+    loadData();
   }, [targetAccountId, targetFromDate, targetToDate]);
 
   const handleDisplay = () => {
@@ -63,7 +77,7 @@ export default function GeneralLedgerPage({
       fromDate,
       toDate,
     });
-    setLedgerData(loadLedger());
+    loadData();
   };
 
   const handleAccountChange = (accId) => {

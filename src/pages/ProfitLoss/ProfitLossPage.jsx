@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { loadCOAData } from '../../storage/coaStorage.js';
-import { loadLedger } from '../../storage/voucherStorage.js';
+import { transformPostgresAccountsToCOATree } from '../../storage/coaStorage.js';
+import { reportsApi } from '../../api/reports.js';
 import {
   calculateProfitAndLoss,
   formatCurrency,
@@ -25,9 +25,18 @@ export default function ProfitLossPage({ onNavigate }) {
   const [ledgerEntries, setLedgerEntries] = useState([]);
   const [selectedRowId, setSelectedRowId] = useState(null);
 
-  const loadData = () => {
-    setCoaData(loadCOAData());
-    setLedgerEntries(loadLedger());
+  const loadData = async () => {
+    try {
+      const [pgAccounts, ledger] = await Promise.all([
+        reportsApi.getAccounts(),
+        reportsApi.getAllLedgerEntries(),
+      ]);
+      const coaTree = transformPostgresAccountsToCOATree(pgAccounts || []);
+      setCoaData(coaTree);
+      setLedgerEntries(ledger || []);
+    } catch (err) {
+      console.error('Error loading Profit & Loss data from PostgreSQL:', err);
+    }
   };
 
   useEffect(() => {

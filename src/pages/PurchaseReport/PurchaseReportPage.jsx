@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { loadPurchaseInvoices } from '../../storage/purchaseInvoiceStorage.js';
-import { getSupplierAccounts, getAllTransactionalAccounts } from '../../storage/coaStorage.js';
+import { reportsApi } from '../../api/reports.js';
 import { filterAndSortPurchaseReport } from '../../utils/purchaseReportHelper.js';
 
 export default function PurchaseReportPage({ onNavigate }) {
@@ -25,13 +24,22 @@ export default function PurchaseReportPage({ onNavigate }) {
   const [supplierAccounts, setSupplierAccounts] = useState([]);
   const [selectedRowId, setSelectedRowId] = useState(null);
 
-  const loadData = () => {
-    const invs = loadPurchaseInvoices();
-    setPurchaseInvoices(invs);
+  const loadData = async () => {
+    try {
+      const [invs, accs] = await Promise.all([
+        reportsApi.getPurchaseInvoices(),
+        reportsApi.getAccounts(),
+      ]);
+      setPurchaseInvoices(invs || []);
 
-    const supps = getSupplierAccounts();
-    const allCOA = getAllTransactionalAccounts();
-    setSupplierAccounts(supps.length > 0 ? supps : allCOA);
+      const allCOA = (accs || []).filter((a) => a.level === 'TRANSACTIONAL');
+      const supps = allCOA.filter(
+        (a) => a.accountType === 'LIABILITY' || (a.code && a.code.startsWith('211'))
+      );
+      setSupplierAccounts(supps.length > 0 ? supps : allCOA);
+    } catch (err) {
+      console.error('Error loading Purchase Report data from PostgreSQL:', err);
+    }
   };
 
   useEffect(() => {

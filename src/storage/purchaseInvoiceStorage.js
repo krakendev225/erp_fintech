@@ -1,10 +1,70 @@
 import { getAllTransactionalAccounts } from './coaStorage.js';
-import { getAllStockItems, loadStockMovements, saveStockMovements } from './stockStorage.js';
-import { loadLedger, saveLedger } from './voucherStorage.js';
+import { getAllStockItems } from './stockStorage.js';
+import { loadLedger } from './voucherStorage.js';
 
 const PURCHASE_INVOICES_KEY = 'pehnawa_purchase_invoices_data';
 
+let isSynchronized = false;
+let memoryPurchaseInvoiceCache = [];
+
+export function transformPostgresPurchaseInvoiceToUI(pgInv) {
+  const vDate = pgInv.voucher?.voucherDate
+    ? (typeof pgInv.voucher.voucherDate === 'string'
+        ? pgInv.voucher.voucherDate.split('T')[0]
+        : new Date(pgInv.voucher.voucherDate).toISOString().split('T')[0])
+    : (typeof pgInv.dueDate === 'string'
+        ? pgInv.dueDate.split('T')[0]
+        : new Date(pgInv.dueDate).toISOString().split('T')[0]);
+
+  const dDate = pgInv.dueDate
+    ? (typeof pgInv.dueDate === 'string'
+        ? pgInv.dueDate.split('T')[0]
+        : new Date(pgInv.dueDate).toISOString().split('T')[0])
+    : vDate;
+
+  const vNo = pgInv.voucherUid || pgInv.voucher?.voucherNumber || pgInv.id;
+
+  return {
+    id: pgInv.id,
+    pgId: pgInv.id,
+    voucherId: pgInv.voucherId,
+    voucherUid: pgInv.voucherUid || pgInv.voucher?.voucherNumber || '1001',
+    voucherType: 'Purchase Invoice',
+    voucherNo: vNo,
+    voucherDate: vDate,
+    dueDate: dDate,
+    billNo: pgInv.billNo || '',
+    purchaseAccountId: pgInv.purchaseAccountId,
+    purchaseAccountName: pgInv.purchaseAccount?.name || '',
+    supplierAccountId: pgInv.supplierAccountId,
+    supplierAccountName: pgInv.supplierAccount?.name || '',
+    description: pgInv.description || '',
+    totalQuantity: Number(pgInv.totalQuantity) || 0,
+    totalAmount: Number(pgInv.totalAmount) || 0,
+    lines: (pgInv.lines || []).map((l) => ({
+      id: l.id,
+      itemId: l.itemId,
+      itemCode: l.itemCodeSnapshot,
+      itemName: l.itemNameSnapshot,
+      unit: l.unitSnapshot,
+      quantity: Number(l.quantity) || 0,
+      rate: Number(l.rate) || 0,
+      amount: Number(l.amount) || 0,
+    })),
+    createdAt: pgInv.createdAt,
+  };
+}
+
+export function syncPurchaseInvoicesFromPostgres(pgInvoices) {
+  memoryPurchaseInvoiceCache = (pgInvoices || []).map(transformPostgresPurchaseInvoiceToUI);
+  isSynchronized = true;
+  return memoryPurchaseInvoiceCache;
+}
+
 export function loadPurchaseInvoices() {
+  if (isSynchronized) {
+    return memoryPurchaseInvoiceCache;
+  }
   try {
     const raw = localStorage.getItem(PURCHASE_INVOICES_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -15,6 +75,11 @@ export function loadPurchaseInvoices() {
 }
 
 export function savePurchaseInvoices(invoices) {
+  // In PostgreSQL mode, localStorage write is a no-op
+  if (isSynchronized) {
+    console.warn('savePurchaseInvoices: LocalStorage writes are disabled in PostgreSQL mode.');
+    return;
+  }
   try {
     localStorage.setItem(PURCHASE_INVOICES_KEY, JSON.stringify(invoices));
   } catch (err) {
@@ -27,16 +92,18 @@ export function getNextPurchaseInvoiceNumber() {
   const invoices = loadPurchaseInvoices();
   let maxSeq = 0;
   invoices.forEach((inv) => {
-    if (inv.voucherNo && inv.voucherNo.startsWith('PI-')) {
-      const suffix = inv.voucherNo.replace('PI-', '');
-      const num = parseInt(suffix, 10);
-      if (!isNaN(num) && num > maxSeq) {
-        maxSeq = num;
+    if (inv.voucherNo) {
+      const match = inv.voucherNo.match(/(?:PI|PST)-(\d+)/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
       }
     }
   });
   const nextSeq = maxSeq + 1;
-  return `PI-${String(nextSeq).padStart(6, '0')}`;
+  return `PST-${String(nextSeq).padStart(6, '0')}`;
 }
 
 export function getNextVoucherUid() {
@@ -119,7 +186,6 @@ export function validatePurchaseInvoiceInput(invoiceInput, isEdit = false, curre
       throw new Error(`Line ${i + 1}: Stock item ID "${line.itemId}" not found in Chart of Stocks.`);
     }
 
-    // New lines must be active (unless editing historical invoice)
     if (!isEdit && stockItem.isActive === false) {
       throw new Error(`Line ${i + 1}: Item "${stockItem.itemName}" is Inactive and cannot be selected for new invoices.`);
     }
@@ -155,42 +221,6 @@ export function validatePurchaseInvoiceInput(invoiceInput, isEdit = false, curre
     throw new Error('Total Quantity and Total Amount must be greater than 0.');
   }
 
-  // Referential Integrity: Cannot reduce item quantity below the quantity already returned
-  if (isEdit && currentVoucherNo) {
-    try {
-      const raw = localStorage.getItem('pehnawa_purchase_returns_data');
-      const returns = raw ? JSON.parse(raw) : [];
-      const linkedReturns = returns.filter((r) => r.originalPurchaseInvoiceNo === currentVoucherNo);
-      
-      if (linkedReturns.length > 0) {
-        const returnedMap = {};
-        linkedReturns.forEach((ret) => {
-          (ret.lines || []).forEach((l) => {
-            returnedMap[l.itemId] = (returnedMap[l.itemId] || 0) + (Number(l.quantity) || 0);
-          });
-        });
-
-        for (const itemId of Object.keys(returnedMap)) {
-          const alreadyReturned = returnedMap[itemId];
-          const matchingLine = validLines.find((l) => l.itemId === itemId);
-          const newQty = matchingLine ? Number(matchingLine.quantity) || 0 : 0;
-
-          if (newQty < alreadyReturned) {
-            const stockItem = stockMasterItems.find((it) => it.id === itemId || it.itemCode === itemId);
-            const itemName = stockItem ? stockItem.itemName : itemId;
-            throw new Error(
-              `Cannot reduce quantity of "${itemName}" below the quantity already returned (${alreadyReturned}).`
-            );
-          }
-        }
-      }
-    } catch (e) {
-      if (e.message.startsWith('Cannot reduce quantity')) {
-        throw e;
-      }
-    }
-  }
-
   return {
     validLines,
     totalQty,
@@ -198,288 +228,4 @@ export function validatePurchaseInvoiceInput(invoiceInput, isEdit = false, curre
     resolvedPurchaseAcc,
     resolvedSupplierAcc,
   };
-}
-
-export function postPurchaseInvoice(invoiceInput) {
-  const { validLines, totalQty, totalAmt, resolvedPurchaseAcc, resolvedSupplierAcc } =
-    validatePurchaseInvoiceInput(invoiceInput, false);
-
-  const existingInvoices = loadPurchaseInvoices();
-  const existingLedger = loadLedger();
-  const existingMovements = loadStockMovements();
-
-  const voucherNo = getNextPurchaseInvoiceNumber();
-  const voucherUid = invoiceInput.voucherUid || getNextVoucherUid();
-  const nowIso = new Date().toISOString();
-
-  // 1. Construct Invoice Record
-  const invoiceRecord = {
-    id: voucherNo,
-    voucherUid,
-    voucherType: 'Purchase Invoice',
-    voucherNo,
-    voucherDate: invoiceInput.voucherDate,
-    dueDate: invoiceInput.dueDate,
-    billNo: invoiceInput.billNo ? invoiceInput.billNo.trim() : '',
-    purchaseAccountId: resolvedPurchaseAcc.id,
-    purchaseAccountName: resolvedPurchaseAcc.name,
-    supplierAccountId: resolvedSupplierAcc.id,
-    supplierAccountName: resolvedSupplierAcc.name,
-    description: invoiceInput.description ? invoiceInput.description.trim() : '',
-    lines: validLines,
-    totalQuantity: totalQty,
-    totalAmount: totalAmt,
-    createdAt: nowIso,
-  };
-
-  // 2. Construct 2 Immutable Ledger Postings
-  const newLedgerPostings = [
-    {
-      id: `LP-${voucherNo}-1`,
-      date: invoiceRecord.voucherDate,
-      voucherNo: invoiceRecord.voucherNo,
-      voucherType: 'Purchase Invoice',
-      accountId: resolvedPurchaseAcc.id,
-      accountName: resolvedPurchaseAcc.name,
-      description: invoiceRecord.description || `Purchase Invoice ${voucherNo}`,
-      debit: totalAmt,
-      credit: 0,
-      createdAt: nowIso,
-    },
-    {
-      id: `LP-${voucherNo}-2`,
-      date: invoiceRecord.voucherDate,
-      voucherNo: invoiceRecord.voucherNo,
-      voucherType: 'Purchase Invoice',
-      accountId: resolvedSupplierAcc.id,
-      accountName: resolvedSupplierAcc.name,
-      description: invoiceRecord.description || `Purchase Invoice ${voucherNo}`,
-      debit: 0,
-      credit: totalAmt,
-      createdAt: nowIso,
-    },
-  ];
-
-  // 3. Construct Stock Movements (1 per line item)
-  const newStockMovements = validLines.map((line, idx) => ({
-    id: `SM-${voucherNo}-${idx + 1}`,
-    date: invoiceRecord.voucherDate,
-    voucherNo: invoiceRecord.voucherNo,
-    voucherType: 'Purchase Invoice',
-    itemId: line.itemId,
-    itemCode: line.itemCode,
-    itemName: line.itemName,
-    unit: line.unit,
-    quantityIn: line.quantity,
-    quantityOut: 0,
-    rate: line.rate,
-    amount: line.amount,
-    description: invoiceRecord.description || `Purchased via ${voucherNo}`,
-    createdAt: nowIso,
-  }));
-
-  // 4. Multi-store Atomic Commit with Rollback Protection
-  try {
-    savePurchaseInvoices([...existingInvoices, invoiceRecord]);
-    try {
-      saveLedger([...existingLedger, ...newLedgerPostings]);
-      try {
-        saveStockMovements([...existingMovements, ...newStockMovements]);
-      } catch (movementErr) {
-        // Rollback ledger and invoices
-        saveLedger(existingLedger);
-        savePurchaseInvoices(existingInvoices);
-        throw new Error(`Failed to commit stock movements: ${movementErr.message}`);
-      }
-    } catch (ledgerErr) {
-      // Rollback invoices
-      savePurchaseInvoices(existingInvoices);
-      throw new Error(`Failed to commit ledger entries: ${ledgerErr.message}`);
-    }
-  } catch (err) {
-    throw new Error(`Transaction failed: ${err.message}`);
-  }
-
-  return {
-    success: true,
-    invoice: invoiceRecord,
-    ledgerPostings: newLedgerPostings,
-    stockMovements: newStockMovements,
-  };
-}
-
-export function updatePurchaseInvoice(id, invoiceInput) {
-  const existingInvoices = loadPurchaseInvoices();
-  const index = existingInvoices.findIndex((inv) => inv.id === id || inv.voucherNo === id);
-  if (index === -1) {
-    throw new Error(`Purchase Invoice with ID "${id}" not found.`);
-  }
-
-  const existingInvoice = existingInvoices[index];
-  const voucherNo = existingInvoice.voucherNo;
-
-  const { validLines, totalQty, totalAmt, resolvedPurchaseAcc, resolvedSupplierAcc } =
-    validatePurchaseInvoiceInput(invoiceInput, true, voucherNo);
-
-  const existingLedger = loadLedger();
-  const existingMovements = loadStockMovements();
-
-  const nowIso = new Date().toISOString();
-
-  // 1. Updated Invoice Record
-  const updatedInvoice = {
-    ...existingInvoice,
-    voucherDate: invoiceInput.voucherDate,
-    dueDate: invoiceInput.dueDate,
-    billNo: invoiceInput.billNo ? invoiceInput.billNo.trim() : '',
-    purchaseAccountId: resolvedPurchaseAcc.id,
-    purchaseAccountName: resolvedPurchaseAcc.name,
-    supplierAccountId: resolvedSupplierAcc.id,
-    supplierAccountName: resolvedSupplierAcc.name,
-    description: invoiceInput.description ? invoiceInput.description.trim() : '',
-    lines: validLines,
-    totalQuantity: totalQty,
-    totalAmount: totalAmt,
-    updatedAt: nowIso,
-  };
-
-  // 2. Filter out old ledger entries and stock movements for this voucher
-  const filteredLedger = existingLedger.filter(
-    (p) => !(p.voucherNo === voucherNo && p.voucherType === 'Purchase Invoice')
-  );
-  const filteredMovements = existingMovements.filter(
-    (m) => !(m.voucherNo === voucherNo && m.voucherType === 'Purchase Invoice')
-  );
-
-  // 3. New Ledger Postings
-  const newLedgerPostings = [
-    {
-      id: `LP-${voucherNo}-1`,
-      date: updatedInvoice.voucherDate,
-      voucherNo: updatedInvoice.voucherNo,
-      voucherType: 'Purchase Invoice',
-      accountId: resolvedPurchaseAcc.id,
-      accountName: resolvedPurchaseAcc.name,
-      description: updatedInvoice.description || `Purchase Invoice ${voucherNo}`,
-      debit: totalAmt,
-      credit: 0,
-      createdAt: nowIso,
-    },
-    {
-      id: `LP-${voucherNo}-2`,
-      date: updatedInvoice.voucherDate,
-      voucherNo: updatedInvoice.voucherNo,
-      voucherType: 'Purchase Invoice',
-      accountId: resolvedSupplierAcc.id,
-      accountName: resolvedSupplierAcc.name,
-      description: updatedInvoice.description || `Purchase Invoice ${voucherNo}`,
-      debit: 0,
-      credit: totalAmt,
-      createdAt: nowIso,
-    },
-  ];
-
-  // 4. New Stock Movements
-  const newStockMovements = validLines.map((line, idx) => ({
-    id: `SM-${voucherNo}-${idx + 1}`,
-    date: updatedInvoice.voucherDate,
-    voucherNo: updatedInvoice.voucherNo,
-    voucherType: 'Purchase Invoice',
-    itemId: line.itemId,
-    itemCode: line.itemCode,
-    itemName: line.itemName,
-    unit: line.unit,
-    quantityIn: line.quantity,
-    quantityOut: 0,
-    rate: line.rate,
-    amount: line.amount,
-    description: updatedInvoice.description || `Purchased via ${voucherNo}`,
-    createdAt: nowIso,
-  }));
-
-  const updatedInvoicesList = [...existingInvoices];
-  updatedInvoicesList[index] = updatedInvoice;
-
-  // 5. Multi-store Atomic Commit with Rollback Protection
-  try {
-    savePurchaseInvoices(updatedInvoicesList);
-    try {
-      saveLedger([...filteredLedger, ...newLedgerPostings]);
-      try {
-        saveStockMovements([...filteredMovements, ...newStockMovements]);
-      } catch (movementErr) {
-        saveLedger(existingLedger);
-        savePurchaseInvoices(existingInvoices);
-        throw new Error(`Failed to commit updated stock movements: ${movementErr.message}`);
-      }
-    } catch (ledgerErr) {
-      savePurchaseInvoices(existingInvoices);
-      throw new Error(`Failed to commit updated ledger entries: ${ledgerErr.message}`);
-    }
-  } catch (err) {
-    throw new Error(`Transaction update failed: ${err.message}`);
-  }
-
-  return {
-    success: true,
-    invoice: updatedInvoice,
-  };
-}
-
-export function deletePurchaseInvoice(id) {
-  const existingInvoices = loadPurchaseInvoices();
-  const invoiceToDelete = existingInvoices.find((inv) => inv.id === id || inv.voucherNo === id);
-  if (!invoiceToDelete) {
-    throw new Error(`Purchase Invoice with ID "${id}" not found.`);
-  }
-
-  const voucherNo = invoiceToDelete.voucherNo;
-
-  // Referential Integrity: Cannot delete invoice if linked returns exist
-  try {
-    const raw = localStorage.getItem('pehnawa_purchase_returns_data');
-    const returns = raw ? JSON.parse(raw) : [];
-    const linkedReturns = returns.filter(
-      (r) => r.originalPurchaseInvoiceNo === voucherNo || r.originalPurchaseInvoiceId === invoiceToDelete.id
-    );
-    if (linkedReturns.length > 0) {
-      throw new Error('Cannot delete this invoice because one or more returns are linked to it.');
-    }
-  } catch (e) {
-    if (e.message.startsWith('Cannot delete this invoice')) {
-      throw e;
-    }
-  }
-
-  const existingLedger = loadLedger();
-  const existingMovements = loadStockMovements();
-
-  const filteredInvoices = existingInvoices.filter((inv) => inv.id !== invoiceToDelete.id);
-  const filteredLedger = existingLedger.filter(
-    (p) => !(p.voucherNo === voucherNo && p.voucherType === 'Purchase Invoice')
-  );
-  const filteredMovements = existingMovements.filter(
-    (m) => !(m.voucherNo === voucherNo && m.voucherType === 'Purchase Invoice')
-  );
-
-  try {
-    savePurchaseInvoices(filteredInvoices);
-    try {
-      saveLedger(filteredLedger);
-      try {
-        saveStockMovements(filteredMovements);
-      } catch (movementErr) {
-        saveLedger(existingLedger);
-        savePurchaseInvoices(existingInvoices);
-        throw new Error(`Failed to remove stock movements: ${movementErr.message}`);
-      }
-    } catch (ledgerErr) {
-      savePurchaseInvoices(existingInvoices);
-      throw new Error(`Failed to remove ledger entries: ${ledgerErr.message}`);
-    }
-  } catch (err) {
-    throw new Error(`Transaction delete failed: ${err.message}`);
-  }
-
-  return true;
 }

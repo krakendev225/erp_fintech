@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { loadSalesInvoices } from '../../storage/salesInvoiceStorage.js';
-import { getCustomerAccounts, getAllTransactionalAccounts } from '../../storage/coaStorage.js';
-import { getAllStockItems } from '../../storage/stockStorage.js';
+import { reportsApi } from '../../api/reports.js';
 import { filterAndSortSalesReport } from '../../utils/salesReportHelper.js';
 
 export default function SalesReportPage({ onNavigate }) {
@@ -31,16 +29,24 @@ export default function SalesReportPage({ onNavigate }) {
   const [stockItems, setStockItems] = useState([]);
   const [selectedRowId, setSelectedRowId] = useState(null);
 
-  const loadData = () => {
-    const invs = loadSalesInvoices();
-    setSalesInvoices(invs);
+  const loadData = async () => {
+    try {
+      const [invs, accs, items] = await Promise.all([
+        reportsApi.getSalesInvoices(),
+        reportsApi.getAccounts(),
+        reportsApi.getStockItems(),
+      ]);
+      setSalesInvoices(invs || []);
 
-    const custs = getCustomerAccounts();
-    const allCOA = getAllTransactionalAccounts();
-    setCustomerAccounts(custs.length > 0 ? custs : allCOA);
-
-    const items = getAllStockItems();
-    setStockItems(items);
+      const allCOA = (accs || []).filter((a) => a.level === 'TRANSACTIONAL');
+      const custs = allCOA.filter(
+        (a) => a.accountType === 'ASSET' || (a.code && a.code.startsWith('113'))
+      );
+      setCustomerAccounts(custs.length > 0 ? custs : allCOA);
+      setStockItems(items || []);
+    } catch (err) {
+      console.error('Error loading Sales Report data from PostgreSQL:', err);
+    }
   };
 
   useEffect(() => {

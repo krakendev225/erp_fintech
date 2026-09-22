@@ -60,6 +60,7 @@ export function calculateAccountActivity(coaData, ledgerEntries = [], fromDate =
   accountTypes.forEach((t) => { typeMap[t.id] = t; });
 
   const accountsMap = {};
+  const accountIdLookup = {};
 
   transactionalAccounts.forEach((acc) => {
     const parentControl = controlMap[acc.controlAccountId] || {};
@@ -82,14 +83,21 @@ export function calculateAccountActivity(coaData, ledgerEntries = [], fromDate =
       totalDebit: 0,
       totalCredit: 0,
     };
+
+    if (acc.pgId) accountIdLookup[acc.pgId] = acc.id;
+    if (acc.code) accountIdLookup[acc.code] = acc.id;
+    accountIdLookup[acc.id] = acc.id;
   });
 
   // Process all ledger entries
   ledgerEntries.forEach((entry) => {
-    const accId = entry.accountId;
+    const rawId = entry.accountCode || entry.accountId || '';
+    const accId = accountIdLookup[entry.accountId] || accountIdLookup[entry.accountCode] || rawId;
+
     if (!accountsMap[accId]) {
       // Accommodate dynamically created accounts or legacy entries
-      const firstChar = accId ? accId.charAt(0) : '1';
+      const code = entry.accountCode || accId;
+      const firstChar = code ? code.charAt(0) : '1';
       const parentControlId = accId && accId.length >= 3 ? accId.substring(0, 3) : '';
       const parentControl = controlMap[parentControlId] || {};
       const parentSub = subTypeMap[parentControl.subTypeId] || {};
@@ -110,6 +118,7 @@ export function calculateAccountActivity(coaData, ledgerEntries = [], fromDate =
         totalDebit: 0,
         totalCredit: 0,
       };
+      accountIdLookup[accId] = accId;
     }
 
     const d = Number(entry.debit) || 0;
@@ -336,15 +345,12 @@ export function calculateProfitAndLoss(coaData, ledgerEntries = [], fromDate = '
  * 
  * Rules:
  * - Point-in-time calculation (all transactions <= asAtDate)
- * - Period convention:
- *   - Current period starts at YYYY-01-01 of asAtDate.
- *   - Retained Earnings = Cumulative Net Income - Expenses for transactions strictly before YYYY-01-01.
- *   - Current Period Profit / (Loss) = Net Income - Expenses for transactions between YYYY-01-01 and asAtDate.
- * - Assets (Type 1): Debit - Credit
- * - Liabilities (Type 2): Credit - Debit
- * - Equity (Type 3): Credit - Debit + Retained Earnings + Current Period Profit / (Loss)
- * - Balance Check: Difference = Total Assets - (Total Liabilities + Total Equity)
- * - Notice: Inventory monetary valuation is not calculated.
+ * - Assets (Type 1): Debit - Credit up to asAtDate
+ * - Liabilities (Type 2): Credit - Debit up to asAtDate
+ * - Equity (Type 3): Capital & Reserves (Credit - Debit) + Accumulated Profit / (Loss)
+ * - Accumulated Profit / (Loss) = Net Income (Type 4) - Net Expenses (Type 5) for all transactions <= asAtDate.
+ * - Single Unambiguous Equation: Total Equity = Capital & Reserves + Accumulated Profit / (Loss)
+ * - Balance Check: Difference = Total Assets - (Total Liabilities + Total Equity) == 0.00
  *
  * @param {Object} coaData
  * @param {Array} ledgerEntries
@@ -352,14 +358,11 @@ export function calculateProfitAndLoss(coaData, ledgerEntries = [], fromDate = '
  * @returns {Object} Balance Sheet breakdown structure
  */
 export function calculateBalanceSheet(coaData, ledgerEntries = [], asAtDate = '') {
-  const currentYear = asAtDate ? asAtDate.substring(0, 4) : String(new Date().getFullYear());
-  const periodStartDate = `${currentYear}-01-01`;
-
   // Calculate activity up to asAtDate
-  const accountsMap = calculateAccountActivity(coaData, ledgerEntries, periodStartDate, asAtDate);
+  const accountsMap = calculateAccountActivity(coaData, ledgerEntries, '', asAtDate);
   const allAccounts = Object.values(accountsMap);
 
-  // Group Assets (Type 1)
+  // Group Assets (Type 1), Liabilities (Type 2), Equity (Type 3)
   const assetGroups = {};
   const liabilityGroups = {};
   const equityGroups = {};
@@ -442,46 +445,38 @@ export function calculateBalanceSheet(coaData, ledgerEntries = [], asAtDate = ''
   const totalLiabilities = Object.values(liabilityGroups).reduce((sum, g) => sum + g.groupTotal, 0);
   const capitalAndReserves = Object.values(equityGroups).reduce((sum, g) => sum + g.groupTotal, 0);
 
-  // Dynamic Retained Earnings & Current Period Profit calculation from historical P&L activity
-  let priorIncome = 0;
-  let priorExpense = 0;
-  let currentIncome = 0;
-  let currentExpense = 0;
+  // Dynamic Accumulated Profit / (Loss) calculation from all historical P&L activity through asAtDate
+  let totalIncome = 0;
+  let totalExpense = 0;
 
   ledgerEntries.forEach((entry) => {
-    const accId = entry.accountId || '';
-    const accType = accId ? accId.charAt(0) : '';
+    const code = entry.accountCode || entry.accountId || '';
+    const accType = code ? code.charAt(0) : '';
     const entryDate = entry.date || '';
     const d = Number(entry.debit) || 0;
     const c = Number(entry.credit) || 0;
 
     if (!asAtDate || entryDate <= asAtDate) {
-      const isPrior = entryDate < periodStartDate;
       if (accType === '4') {
         // Income (Credit increases income, Debit decreases)
-        const netInc = c - d;
-        if (isPrior) priorIncome += netInc;
-        else currentIncome += netInc;
+        totalIncome += c - d;
       } else if (accType === '5') {
         // Expense (Debit increases expense, Credit decreases)
-        const netExp = d - c;
-        if (isPrior) priorExpense += netExp;
-        else currentExpense += netExp;
+        totalExpense += d - c;
       }
     }
   });
 
-  const retainedEarnings = priorIncome - priorExpense;
-  const currentPeriodProfitOrLoss = currentIncome - currentExpense;
+  const accumulatedProfitOrLoss = totalIncome - totalExpense;
+  const retainedEarnings = accumulatedProfitOrLoss; // Backwards compatible alias
 
-  const totalEquity = capitalAndReserves + retainedEarnings + currentPeriodProfitOrLoss;
+  const totalEquity = capitalAndReserves + accumulatedProfitOrLoss;
   const totalLiabilitiesAndEquity = totalLiabilities + totalEquity;
   const difference = totalAssets - totalLiabilitiesAndEquity;
   const isBalanced = Math.abs(difference) < 0.005;
 
   return {
     asAtDate,
-    periodStartDate,
     assets: {
       groups: Object.values(assetGroups).sort((a, b) => a.subTypeId.localeCompare(b.subTypeId)),
       totalAssets,
@@ -494,7 +489,8 @@ export function calculateBalanceSheet(coaData, ledgerEntries = [], asAtDate = ''
       groups: Object.values(equityGroups).sort((a, b) => a.subTypeId.localeCompare(b.subTypeId)),
       capitalAndReserves,
       retainedEarnings,
-      currentPeriodProfitOrLoss,
+      accumulatedProfitOrLoss,
+      currentPeriodProfitOrLoss: accumulatedProfitOrLoss, // Alias for UI rendering compatibility
       totalEquity,
     },
     totalLiabilitiesAndEquity,

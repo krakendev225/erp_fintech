@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
 import Button from '../../components/ui/Button';
 import { getCashBankAccounts, getAllTransactionalAccounts } from '../../storage/coaStorage';
-import { loadVouchers, getNextVoucherNumber, postReceiptVoucher } from '../../storage/voucherStorage';
+import { loadVouchers, getNextVoucherNumber, syncVouchersFromPostgres } from '../../storage/voucherStorage';
+import { vouchersApi } from '../../api/vouchers';
 
 export default function ReceiptVoucherPage({ targetVoucherNo }) {
   const [cashBankAccounts, setCashBankAccounts] = useState([]);
@@ -21,40 +22,56 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
   ]);
 
   useEffect(() => {
-    const cashBankList = getCashBankAccounts();
-    const allAccountsList = getAllTransactionalAccounts();
-    setCashBankAccounts(cashBankList);
-    setAllAccounts(allAccountsList);
+    let isMounted = true;
+    const loadData = async () => {
+      try {
+        const pgVouchers = await vouchersApi.getVouchers();
+        syncVouchersFromPostgres(pgVouchers);
 
-    if (targetVoucherNo) {
-      const allSaved = loadVouchers();
-      const found = allSaved.find(
-        (v) => v.voucherNo === targetVoucherNo && v.voucherType === 'Receipt Voucher'
-      );
-      if (found) {
-        setDate(found.date);
-        setVoucherNoPreview(found.voucherNo);
-        setCashBankAccountId(found.cashBankAccountId);
-        setHeaderDescription(found.description || '');
-        setLines(
-          (found.lines || []).map((l, idx) => ({
-            id: idx + 1,
-            accountId: l.accountId,
-            accountName: l.accountName,
-            description: l.description || '',
-            amount: String(l.amount),
-          }))
-        );
-        setIsViewingSaved(true);
-        return;
+        if (!isMounted) return;
+        const cashBankList = getCashBankAccounts();
+        const allAccountsList = getAllTransactionalAccounts();
+        setCashBankAccounts(cashBankList);
+        setAllAccounts(allAccountsList);
+
+        if (targetVoucherNo) {
+          const allSaved = loadVouchers();
+          const found = allSaved.find(
+            (v) => v.voucherNo === targetVoucherNo && v.voucherType === 'Receipt Voucher'
+          );
+          if (found) {
+            setDate(found.date);
+            setVoucherNoPreview(found.voucherNo);
+            setCashBankAccountId(found.cashBankAccountId);
+            setHeaderDescription(found.description || '');
+            setLines(
+              (found.lines || []).map((l, idx) => ({
+                id: idx + 1,
+                accountId: l.accountId,
+                accountName: l.accountName,
+                description: l.description || '',
+                amount: String(l.amount),
+              }))
+            );
+            setIsViewingSaved(true);
+            return;
+          }
+        }
+
+        if (cashBankList.length > 0 && !cashBankAccountId) {
+          setCashBankAccountId(cashBankList[0].id);
+        }
+        setVoucherNoPreview(getNextVoucherNumber('RV'));
+        setIsViewingSaved(false);
+      } catch (err) {
+        console.error('Error fetching vouchers:', err);
       }
-    }
+    };
 
-    if (cashBankList.length > 0 && !cashBankAccountId) {
-      setCashBankAccountId(cashBankList[0].id);
-    }
-    setVoucherNoPreview(getNextVoucherNumber('RV'));
-    setIsViewingSaved(false);
+    loadData();
+    return () => {
+      isMounted = false;
+    };
   }, [targetVoucherNo]);
 
   const totalAmount = lines.reduce((acc, line) => {
@@ -96,37 +113,91 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
     });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     try {
-      const selectedCashBankAccount = cashBankAccounts.find(
-        (c) => c.id === cashBankAccountId
+      if (!date) {
+        alert('Voucher Date is required.');
+        return;
+      }
+      if (!cashBankAccountId) {
+        alert('Cash / Bank Account is required.');
+        return;
+      }
+      if (!lines || lines.length === 0) {
+        alert('At least one detail line is required.');
+        return;
+      }
+
+      const cashBankObj = cashBankAccounts.find(
+        (c) => c.id === cashBankAccountId || c.code === cashBankAccountId
       );
+      if (!cashBankObj || !cashBankObj.pgId) {
+        alert('Cash / Bank Account PostgreSQL reference missing.');
+        return;
+      }
+
+      const creditDetailLines = [];
+      let totalCreditAmt = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (!l.accountId) {
+          alert(`Line ${i + 1}: Received From Account is required.`);
+          return;
+        }
+        const accObj = allAccounts.find((a) => a.id === l.accountId || a.code === l.accountId);
+        if (!accObj || !accObj.pgId) {
+          alert(`Line ${i + 1}: Account PostgreSQL reference missing.`);
+          return;
+        }
+        const amt = parseFloat(l.amount);
+        if (isNaN(amt) || amt <= 0) {
+          alert(`Line ${i + 1}: Amount must be greater than 0.`);
+          return;
+        }
+        creditDetailLines.push({
+          accountId: accObj.pgId,
+          debit: 0,
+          credit: amt,
+          description: l.description ? l.description.trim() : (headerDescription.trim() || 'Receipt'),
+        });
+        totalCreditAmt += amt;
+      }
+
+      if (totalCreditAmt <= 0) {
+        alert('Total voucher amount must be greater than 0.');
+        return;
+      }
+
+      const payloadLines = [
+        {
+          accountId: cashBankObj.pgId,
+          debit: totalCreditAmt,
+          credit: 0,
+          description: headerDescription.trim() || 'Receipt Deposit',
+        },
+        ...creditDetailLines,
+      ];
 
       const payload = {
-        date,
-        cashBankAccountId,
-        cashBankAccountName: selectedCashBankAccount
-          ? selectedCashBankAccount.name
-          : cashBankAccountId,
-        description: headerDescription,
-        lines: lines.map((l) => ({
-          accountId: l.accountId,
-          accountName: l.accountName,
-          description: l.description,
-          amount: l.amount,
-        })),
-        totalAmount,
+        voucherType: 'RV',
+        voucherDate: date,
+        description: headerDescription.trim() || null,
+        lines: payloadLines,
       };
 
-      const result = postReceiptVoucher(payload);
+      const result = await vouchersApi.createVoucher(payload);
+      const createdVoucher = result.voucher || result;
+      const assignedNo = createdVoucher.voucherNumber || createdVoucher.voucherNo;
+
+      const refreshedPg = await vouchersApi.getVouchers();
+      syncVouchersFromPostgres(refreshedPg);
 
       alert(
-        `Receipt Voucher ${result.voucher.voucherNo} saved successfully!\n` +
-          `Total Receipt: Rs. ${result.voucher.totalAmount.toLocaleString()}\n` +
-          `${result.ledgerPostings.length} Ledger Postings created.`
+        `Receipt Voucher ${assignedNo} saved successfully!\n` +
+          `Total Receipt: Rs. ${Number(createdVoucher.totalAmount || totalCreditAmt).toLocaleString()}`
       );
 
-      // Reset form and update preview number
       setHeaderDescription('');
       setLines([
         { id: 1, accountId: '', accountName: '', description: '', amount: '' },

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { getAllStockItems, loadStockMovements } from '../../storage/stockStorage.js';
+import { reportsApi } from '../../api/reports.js';
 import { calculateStockQuantityReport } from '../../utils/stockQuantityReportHelper.js';
 
 export default function StockQuantityReportPage({ onNavigate }) {
@@ -24,9 +24,17 @@ export default function StockQuantityReportPage({ onNavigate }) {
   const [stockMovements, setStockMovements] = useState([]);
   const [selectedRowId, setSelectedRowId] = useState(null);
 
-  const loadData = () => {
-    setStockItems(getAllStockItems());
-    setStockMovements(loadStockMovements());
+  const loadData = async () => {
+    try {
+      const [items, movs] = await Promise.all([
+        reportsApi.getStockItems(),
+        reportsApi.getStockMovements(),
+      ]);
+      setStockItems(items || []);
+      setStockMovements(movs || []);
+    } catch (err) {
+      console.error('Error loading Stock Quantity Report from PostgreSQL:', err);
+    }
   };
 
   useEffect(() => {
