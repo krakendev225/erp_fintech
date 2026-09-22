@@ -156,16 +156,7 @@ export function loadCOAData() {
   if (memoryCoaCache) {
     return memoryCoaCache;
   }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return INITIAL_COA_DATA;
-    }
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Error loading COA data from localStorage:', err);
-    return INITIAL_COA_DATA;
-  }
+  return INITIAL_COA_DATA;
 }
 
 export function saveCOAData(data) {
