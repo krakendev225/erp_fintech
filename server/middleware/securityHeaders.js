@@ -21,10 +21,16 @@ export function securityHeaders(req, res, next) {
   const corsOrigin = process.env.CORS_ORIGIN || "'self'";
   const connectSrc = corsOrigin.startsWith('http') ? `'self' ${corsOrigin}` : "'self'";
 
-  res.setHeader(
-    'Content-Security-Policy',
-    `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ${connectSrc};`
-  );
+  const cspDirectives = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data:",
+    `connect-src ${connectSrc}`,
+  ].join('; ');
+
+  res.setHeader('Content-Security-Policy', `${cspDirectives};`);
 
   next();
 }
