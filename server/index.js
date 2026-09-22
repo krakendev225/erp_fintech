@@ -13,6 +13,7 @@ import stockRoutes from './routes/stockRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import returnRoutes from './routes/returnRoutes.js';
 import migrationRoutes from './routes/migrationRoutes.js';
+import openingBalanceRoutes from './routes/openingBalanceRoutes.js';
 
 import { AuthService } from './services/AuthService.js';
 import { requireAuth } from './middleware/requireAuth.js';
@@ -87,6 +88,7 @@ app.use('/api/ledger', requireAuth, ledgerRoutes);
 app.use('/api/stock', requireAuth, stockRoutes);
 app.use('/api/invoices', requireAuth, invoiceRoutes);
 app.use('/api/returns', requireAuth, returnRoutes);
+app.use('/api/opening-balances', requireAuth, openingBalanceRoutes);
 
 // Compatibility migration route
 app.use('/api/migration', migrationRoutes);

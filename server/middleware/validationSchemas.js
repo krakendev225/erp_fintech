@@ -590,3 +590,62 @@ export const ledgerSchemas = {
     },
   },
 };
+
+// --- Opening Balance Schemas ---
+export const openingBalanceSchemas = {
+  getOpeningBalances: {
+    query: (query) => {
+      const errors = [];
+      if (query.effectiveDate && !isISODate(query.effectiveDate)) {
+        errors.push({ field: 'effectiveDate', message: 'Invalid effectiveDate format. Expected YYYY-MM-DD.' });
+      }
+      if (query.accountId && !isIDOrCode(query.accountId)) {
+        errors.push({ field: 'accountId', message: 'Invalid accountId.' });
+      }
+      return errors;
+    },
+  },
+  setOpeningBalance: {
+    body: (body) => {
+      const errors = [];
+      if (!isIDOrCode(body.accountId)) {
+        errors.push({ field: 'accountId', message: 'accountId is required.' });
+      }
+      if (!isISODate(body.effectiveDate)) {
+        errors.push({ field: 'effectiveDate', message: 'effectiveDate is required and must be formatted as YYYY-MM-DD.' });
+      }
+      if (!isNonNegativeNumber(body.debit)) {
+        errors.push({ field: 'debit', message: 'debit must be a non-negative number.' });
+      }
+      if (!isNonNegativeNumber(body.credit)) {
+        errors.push({ field: 'credit', message: 'credit must be a non-negative number.' });
+      }
+      return errors;
+    },
+  },
+  bulkSetOpeningBalances: {
+    body: (body) => {
+      const errors = [];
+      if (!isISODate(body.effectiveDate)) {
+        errors.push({ field: 'effectiveDate', message: 'effectiveDate is required and must be formatted as YYYY-MM-DD.' });
+      }
+      if (!Array.isArray(body.entries)) {
+        errors.push({ field: 'entries', message: 'entries must be an array.' });
+      } else {
+        body.entries.forEach((e, idx) => {
+          if (!isIDOrCode(e.accountId)) {
+            errors.push({ field: `entries[${idx}].accountId`, message: 'accountId is required.' });
+          }
+          if (!isNonNegativeNumber(e.debit)) {
+            errors.push({ field: `entries[${idx}].debit`, message: 'debit must be a non-negative number.' });
+          }
+          if (!isNonNegativeNumber(e.credit)) {
+            errors.push({ field: `entries[${idx}].credit`, message: 'credit must be a non-negative number.' });
+          }
+        });
+      }
+      return errors;
+    },
+  },
+};
+

@@ -168,6 +168,21 @@ export default function Sidebar({
           <div className="grp">Financial Accounts</div>
           <button
             type="button"
+            className={
+              activeScreen === 'opening_balances' || activeScreen === 'opening_balance'
+                ? 'active'
+                : ''
+            }
+            onClick={() => onNavigate('opening_balances')}
+            title="Opening Balances"
+          >
+            <span className="nav-icon">
+              <Scale size={18} strokeWidth={2} />
+            </span>
+            <span className="nav-label">Opening Balances</span>
+          </button>
+          <button
+            type="button"
             className={activeScreen === 'ledger' ? 'active' : ''}
             onClick={() => onNavigate('ledger')}
             title="General Ledger"

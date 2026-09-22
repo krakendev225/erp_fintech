@@ -14,6 +14,7 @@ import SalesInvoicePage from './pages/SalesInvoice/SalesInvoicePage';
 import ReturnsPage from './pages/Returns/ReturnsPage';
 import StockQuantityReportPage from './pages/StockQuantityReport/StockQuantityReportPage';
 import GeneralLedgerPage from './pages/GeneralLedger/GeneralLedgerPage';
+import OpeningBalancesPage from './pages/OpeningBalances/OpeningBalancesPage';
 import TrialBalancePage from './pages/TrialBalance/TrialBalancePage';
 import ProfitLossPage from './pages/ProfitLoss/ProfitLossPage';
 import BalanceSheetPage from './pages/BalanceSheet/BalanceSheetPage';
@@ -116,6 +117,9 @@ function MainContent() {
       case 'inventory':
       case 'stock_quantity_report':
         return <StockQuantityReportPage onNavigate={handleNavigate} />;
+      case 'opening_balances':
+      case 'opening_balance':
+        return <OpeningBalancesPage />;
       case 'ledger':
         return (
           <GeneralLedgerPage

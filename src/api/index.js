@@ -10,3 +10,4 @@ export { invoicesApi } from './invoices.js';
 export { returnsApi } from './returns.js';
 export { reportsApi } from './reports.js';
 export { healthApi } from './health.js';
+export { openingBalancesApi } from './openingBalances.js';
