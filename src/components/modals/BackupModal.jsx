@@ -56,12 +56,12 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
 
   const handleResetToClean = () => {
     const confirmed = window.confirm(
-      '⚠️ WARNING: This will permanently DELETE all sample/seeded transactions, invoices, vouchers, inventory items, and mock accounts, giving you a fresh, clean ERP for your organization.\n\nAre you sure you want to proceed?'
+      '⚠️ Notice: This will clear local browser cache, unsaved form drafts, and legacy client-side storage keys. PostgreSQL database records are preserved.\n\nProceed with resetting client storage?'
     );
     if (!confirmed) return;
 
     clearAllOrganizationData();
-    setStatusMessage('All seeded data deleted! System reset to clean organization baseline.');
+    setStatusMessage('Local client storage cleared successfully.');
     setIsError(false);
     if (onDataReset) onDataReset();
     setTimeout(() => {

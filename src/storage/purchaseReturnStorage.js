@@ -2,8 +2,6 @@ import { getAllTransactionalAccounts } from './coaStorage.js';
 import { loadPurchaseInvoices } from './purchaseInvoiceStorage.js';
 import { loadLedger } from './voucherStorage.js';
 
-const PURCHASE_RETURNS_KEY = 'pehnawa_purchase_returns_data';
-
 let isSynchronized = false;
 let memoryPurchaseReturnCache = [];
 
@@ -59,29 +57,11 @@ export function syncPurchaseReturnsFromPostgres(pgReturns) {
 }
 
 export function loadPurchaseReturns() {
-  if (isSynchronized) {
-    return memoryPurchaseReturnCache;
-  }
-  try {
-    const raw = localStorage.getItem(PURCHASE_RETURNS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error loading purchase returns:', err);
-    return [];
-  }
+  return memoryPurchaseReturnCache;
 }
 
 export function savePurchaseReturns(returns) {
-  if (isSynchronized) {
-    console.warn('savePurchaseReturns: LocalStorage writes are disabled in PostgreSQL mode.');
-    return;
-  }
-  try {
-    localStorage.setItem(PURCHASE_RETURNS_KEY, JSON.stringify(returns));
-  } catch (err) {
-    console.error('Error saving purchase returns:', err);
-    throw err;
-  }
+  memoryPurchaseReturnCache = returns;
 }
 
 export function getNextPurchaseReturnNumber() {

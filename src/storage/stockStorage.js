@@ -1,16 +1,11 @@
-const STOCK_STORAGE_KEY = 'pehnawa_stock_data';
-const MOVEMENTS_STORAGE_KEY = 'pehnawa_stock_movements';
-const CATEGORIES_STORAGE_KEY = 'pehnawa_stock_categories';
-const SUBCATEGORIES_STORAGE_KEY = 'pehnawa_stock_subcategories';
-
-export const INITIAL_STOCK_CATEGORIES = [
+export const INITIAL_STOCK_CATEGORIES = Object.freeze([
   { id: '1', code: '01', name: 'Ready-to-Wear (Stitched)' },
   { id: '2', code: '02', name: 'Unstitched Fabrics' },
   { id: '3', code: '03', name: 'Accessories & Shawls' },
   { id: '4', code: '04', name: 'Footwear & Bags' },
-];
+]);
 
-export const INITIAL_STOCK_SUBCATEGORIES = [
+export const INITIAL_STOCK_SUBCATEGORIES = Object.freeze([
   { id: '11', categoryId: '1', code: '0101', name: 'Kurtas & Shirts' },
   { id: '12', categoryId: '1', code: '0102', name: '2-Piece & 3-Piece Suits' },
   { id: '13', categoryId: '1', code: '0103', name: 'Trousers & Shalwars' },
@@ -21,67 +16,28 @@ export const INITIAL_STOCK_SUBCATEGORIES = [
   { id: '32', categoryId: '3', code: '0302', name: 'Shawls' },
   { id: '41', categoryId: '4', code: '0401', name: 'Khussas & Footwear' },
   { id: '42', categoryId: '4', code: '0402', name: 'Clutches & Bags' },
-];
+]);
 
-export const INITIAL_STOCK_ITEMS = [];
+export const INITIAL_STOCK_ITEMS = Object.freeze([]);
 
 export function loadStockCategories() {
-  try {
-    const raw = localStorage.getItem(CATEGORIES_STORAGE_KEY);
-    if (!raw) {
-      saveStockCategories(INITIAL_STOCK_CATEGORIES);
-      return INITIAL_STOCK_CATEGORIES;
-    }
-    const categories = JSON.parse(raw);
-    if (!Array.isArray(categories) || categories.length === 0) {
-      saveStockCategories(INITIAL_STOCK_CATEGORIES);
-      return INITIAL_STOCK_CATEGORIES;
-    }
-    return categories;
-  } catch (err) {
-    console.error('Error loading stock categories:', err);
-    return INITIAL_STOCK_CATEGORIES;
-  }
+  return INITIAL_STOCK_CATEGORIES;
 }
 
 export function saveStockCategories(categories) {
-  try {
-    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
-  } catch (err) {
-    console.error('Error saving stock categories:', err);
-    throw err;
-  }
+  // Categories are immutable system metadata
 }
 
 export function loadStockSubCategories() {
-  try {
-    const raw = localStorage.getItem(SUBCATEGORIES_STORAGE_KEY);
-    if (!raw) {
-      saveStockSubCategories(INITIAL_STOCK_SUBCATEGORIES);
-      return INITIAL_STOCK_SUBCATEGORIES;
-    }
-    const subCategories = JSON.parse(raw);
-    if (!Array.isArray(subCategories) || subCategories.length === 0) {
-      saveStockSubCategories(INITIAL_STOCK_SUBCATEGORIES);
-      return INITIAL_STOCK_SUBCATEGORIES;
-    }
-    return subCategories;
-  } catch (err) {
-    console.error('Error loading stock subcategories:', err);
-    return INITIAL_STOCK_SUBCATEGORIES;
-  }
+  return INITIAL_STOCK_SUBCATEGORIES;
 }
 
 export function saveStockSubCategories(subCategories) {
-  try {
-    localStorage.setItem(SUBCATEGORIES_STORAGE_KEY, JSON.stringify(subCategories));
-  } catch (err) {
-    console.error('Error saving stock subcategories:', err);
-    throw err;
-  }
+  // Subcategories are immutable system metadata
 }
 
 let memoryStockCache = null;
+let memoryMovementCache = null;
 
 export function transformPostgresStockToUI(pgItems = []) {
   return pgItems.map((item) => ({
@@ -108,62 +64,25 @@ export function syncStockFromPostgres(pgItems = []) {
   return transformed;
 }
 
+export function syncStockMovementsFromPostgres(pgMovements = []) {
+  memoryMovementCache = pgMovements;
+  return pgMovements;
+}
+
 export function loadStockItems() {
-  if (memoryStockCache !== null) {
-    return memoryStockCache;
-  }
-  try {
-    const raw = localStorage.getItem(STOCK_STORAGE_KEY);
-    if (!raw) {
-      return INITIAL_STOCK_ITEMS;
-    }
-    const items = JSON.parse(raw);
-    const normalized = items.map((item) => ({
-      pgId: item.pgId || item.id,
-      id: item.id || item.itemCode,
-      itemCode: item.itemCode,
-      barcode: item.barcode || item.itemCode,
-      itemName: item.itemName,
-      unit: item.unit || 'Pcs',
-      purchaseRate: Number(item.purchaseRate) || 0,
-      saleRate: Number(item.saleRate) || 0,
-      openingQuantity: Number(item.openingQuantity) || 0,
-      openingRate: Number(item.openingRate) || 0,
-      reorderLevel: Number(item.reorderLevel) || 5,
-      isActive: item.isActive !== false,
-      categoryId: item.categoryId || '1',
-      subCategoryId: item.subCategoryId || '11',
-    }));
-    return normalized;
-  } catch (err) {
-    console.error('Error loading stock items:', err);
-    return INITIAL_STOCK_ITEMS;
-  }
+  return memoryStockCache !== null ? memoryStockCache : [];
 }
 
 export function saveStockItems(items) {
-  // Stock Master writes are 100% PostgreSQL-backed.
-  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage.
   memoryStockCache = items;
 }
 
 export function loadStockMovements() {
-  try {
-    const raw = localStorage.getItem(MOVEMENTS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error loading stock movements:', err);
-    return [];
-  }
+  return memoryMovementCache !== null ? memoryMovementCache : [];
 }
 
 export function saveStockMovements(movements) {
-  try {
-    localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(movements));
-  } catch (err) {
-    console.error('Error saving stock movements:', err);
-    throw err;
-  }
+  memoryMovementCache = movements;
 }
 
 export function getAllStockItems() {

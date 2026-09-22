@@ -14,6 +14,7 @@ import {
   getSupplierBalance,
 } from '../../storage/purchaseInvoiceStorage';
 import { invoicesApi } from '../../api/invoices';
+import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function PurchaseInvoicePage({ targetVoucherNo }) {
   const [invoices, setInvoices] = useState([]);
@@ -268,6 +269,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
 
       if (formMode === 'ADD') {
         const result = await invoicesApi.createPurchaseInvoice(payload);
+        clearDraft('purchase_invoice_draft');
         const createdVoucher = result.voucher;
         alert(
           `Purchase Invoice ${createdVoucher.voucherNumber} posted successfully!\n` +

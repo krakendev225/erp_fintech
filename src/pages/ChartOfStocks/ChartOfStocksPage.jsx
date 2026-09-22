@@ -24,14 +24,16 @@ import {
   getCurrentStockQuantity,
   loadStockMovements,
   syncStockFromPostgres,
+  syncStockMovementsFromPostgres,
 } from '../../storage/stockStorage';
 import { formatCurrency } from '../../utils/financialReportHelper';
 import { stockApi } from '../../api/stock';
+import { reportsApi } from '../../api/reports.js';
 
 export default function ChartOfStocksPage() {
   const [categories, setCategories] = useState(() => loadStockCategories());
   const [subCategories, setSubCategories] = useState(() => loadStockSubCategories());
-  const [stockItems, setStockItems] = useState(() => getAllStockItems());
+  const [stockItems, setStockItems] = useState([]);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,8 +72,13 @@ export default function ChartOfStocksPage() {
   // Reload all data from PostgreSQL API
   const reloadData = useCallback(async () => {
     try {
-      const pgItems = await stockApi.getStockItems();
+      const [pgItems, pgMovementsResponse] = await Promise.all([
+        stockApi.getStockItems(),
+        reportsApi.getStockMovements(),
+      ]);
+      const movementsData = Array.isArray(pgMovementsResponse) ? pgMovementsResponse : (pgMovementsResponse?.data || []);
       const synced = syncStockFromPostgres(pgItems);
+      syncStockMovementsFromPostgres(movementsData);
       setStockItems(synced);
     } catch (err) {
       console.error('Error loading stock items from API:', err);

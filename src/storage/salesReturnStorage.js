@@ -2,8 +2,6 @@ import { getAllTransactionalAccounts } from './coaStorage.js';
 import { loadSalesInvoices } from './salesInvoiceStorage.js';
 import { loadLedger } from './voucherStorage.js';
 
-const SALES_RETURNS_KEY = 'pehnawa_sales_returns_data';
-
 let isSynchronized = false;
 let memorySalesReturnCache = [];
 
@@ -61,29 +59,11 @@ export function syncSalesReturnsFromPostgres(pgReturns) {
 }
 
 export function loadSalesReturns() {
-  if (isSynchronized) {
-    return memorySalesReturnCache;
-  }
-  try {
-    const raw = localStorage.getItem(SALES_RETURNS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error loading sales returns:', err);
-    return [];
-  }
+  return memorySalesReturnCache;
 }
 
 export function saveSalesReturns(returns) {
-  if (isSynchronized) {
-    console.warn('saveSalesReturns: LocalStorage writes are disabled in PostgreSQL mode.');
-    return;
-  }
-  try {
-    localStorage.setItem(SALES_RETURNS_KEY, JSON.stringify(returns));
-  } catch (err) {
-    console.error('Error saving sales returns:', err);
-    throw err;
-  }
+  memorySalesReturnCache = returns;
 }
 
 export function getNextSalesReturnNumber() {

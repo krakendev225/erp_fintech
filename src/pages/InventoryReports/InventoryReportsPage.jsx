@@ -1,14 +1,41 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
-import { getAllStockItems, getCurrentStockQuantity } from '../../storage/stockStorage.js';
+import {
+  syncStockFromPostgres,
+  syncStockMovementsFromPostgres,
+  getAllStockItems,
+  getCurrentStockQuantity,
+} from '../../storage/stockStorage.js';
+import { reportsApi } from '../../api/reports.js';
 
 export default function InventoryReportsPage({ onNavigate }) {
   const [stockItems, setStockItems] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const loadData = () => {
-    const items = getAllStockItems();
-    setStockItems(items);
+  const loadData = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [pgItemsResponse, pgMovementsResponse] = await Promise.all([
+        reportsApi.getStockItems(),
+        reportsApi.getStockMovements(),
+      ]);
+      const itemsData = Array.isArray(pgItemsResponse) ? pgItemsResponse : (pgItemsResponse?.data || []);
+      const movementsData = Array.isArray(pgMovementsResponse) ? pgMovementsResponse : (pgMovementsResponse?.data || []);
+
+      syncStockFromPostgres(itemsData);
+      syncStockMovementsFromPostgres(movementsData);
+
+      const items = getAllStockItems();
+      setStockItems(items);
+    } catch (err) {
+      console.error('Failed to load inventory data from PostgreSQL:', err);
+      setError(err.message || 'Failed to connect to stock API.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

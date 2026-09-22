@@ -1,8 +1,5 @@
 import { getAllTransactionalAccounts } from './coaStorage.js';
 
-const VOUCHERS_STORAGE_KEY = 'pehnawa_vouchers_data';
-const LEDGER_STORAGE_KEY = 'pehnawa_ledger_data';
-
 let memoryVoucherCache = null;
 let memoryLedgerCache = null;
 
@@ -125,40 +122,18 @@ export function syncVouchersFromPostgres(pgVouchers = []) {
 }
 
 export function loadVouchers() {
-  if (memoryVoucherCache !== null) {
-    return memoryVoucherCache;
-  }
-  try {
-    const raw = localStorage.getItem(VOUCHERS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error loading vouchers data:', err);
-    return [];
-  }
+  return memoryVoucherCache !== null ? memoryVoucherCache : [];
 }
 
 export function saveVouchers(vouchers) {
-  // Voucher mutations are 100% PostgreSQL-backed.
-  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage.
   memoryVoucherCache = vouchers;
 }
 
 export function loadLedger() {
-  if (memoryLedgerCache !== null) {
-    return memoryLedgerCache;
-  }
-  try {
-    const raw = localStorage.getItem(LEDGER_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error loading ledger data:', err);
-    return [];
-  }
+  return memoryLedgerCache !== null ? memoryLedgerCache : [];
 }
 
 export function saveLedger(ledger) {
-  // Ledger entries are derived from PostgreSQL vouchers.
-  // Update in-memory cache for unmigrated UI read helpers without mutating localStorage.
   memoryLedgerCache = ledger;
 }
 

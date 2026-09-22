@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import { getSidebarCollapsed, setSidebarCollapsed } from '../../storage/uiStorage.js';
+import { purgeLegacyBusinessKeys } from '../../storage/storagePolicy.js';
 
 export const pageTitles = {
   main: 'Dashboard',
@@ -35,13 +37,14 @@ export default function AppShell({
   setIsMenuOpen,
   children,
 }) {
-  const [isCollapsed, setIsCollapsed] = useState(() => {
-    const saved = localStorage.getItem('pehnawa_sidebar_collapsed');
-    return saved !== null ? saved === 'true' : true; // Default to collapsible icon rail
-  });
+  useEffect(() => {
+    purgeLegacyBusinessKeys();
+  }, []);
+
+  const [isCollapsed, setIsCollapsed] = useState(() => getSidebarCollapsed());
 
   useEffect(() => {
-    localStorage.setItem('pehnawa_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+    setSidebarCollapsed(isCollapsed);
   }, [isCollapsed]);
 
   const currentTitle = pageTitles[activeScreen] || 'Dashboard';

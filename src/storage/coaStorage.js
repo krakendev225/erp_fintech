@@ -1,5 +1,3 @@
-const STORAGE_KEY = 'pehnawa_coa_data';
-
 export const INITIAL_COA_DATA = {
   accountTypes: [
     { id: '1', name: 'Asset' },

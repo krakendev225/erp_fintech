@@ -4,6 +4,7 @@ import Button from '../../components/ui/Button';
 import { getCashBankAccounts, getAllTransactionalAccounts } from '../../storage/coaStorage';
 import { loadVouchers, getNextVoucherNumber, syncVouchersFromPostgres } from '../../storage/voucherStorage';
 import { vouchersApi } from '../../api/vouchers';
+import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function ReceiptVoucherPage({ targetVoucherNo }) {
   const [cashBankAccounts, setCashBankAccounts] = useState([]);
@@ -187,6 +188,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
       };
 
       const result = await vouchersApi.createVoucher(payload);
+      clearDraft('receipt_voucher_draft');
       const createdVoucher = result.voucher || result;
       const assignedNo = createdVoucher.voucherNumber || createdVoucher.voucherNo;
 

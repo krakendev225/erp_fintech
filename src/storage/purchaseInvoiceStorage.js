@@ -2,8 +2,6 @@ import { getAllTransactionalAccounts } from './coaStorage.js';
 import { getAllStockItems } from './stockStorage.js';
 import { loadLedger } from './voucherStorage.js';
 
-const PURCHASE_INVOICES_KEY = 'pehnawa_purchase_invoices_data';
-
 let isSynchronized = false;
 let memoryPurchaseInvoiceCache = [];
 
@@ -62,30 +60,11 @@ export function syncPurchaseInvoicesFromPostgres(pgInvoices) {
 }
 
 export function loadPurchaseInvoices() {
-  if (isSynchronized) {
-    return memoryPurchaseInvoiceCache;
-  }
-  try {
-    const raw = localStorage.getItem(PURCHASE_INVOICES_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error loading purchase invoices:', err);
-    return [];
-  }
+  return memoryPurchaseInvoiceCache;
 }
 
 export function savePurchaseInvoices(invoices) {
-  // In PostgreSQL mode, localStorage write is a no-op
-  if (isSynchronized) {
-    console.warn('savePurchaseInvoices: LocalStorage writes are disabled in PostgreSQL mode.');
-    return;
-  }
-  try {
-    localStorage.setItem(PURCHASE_INVOICES_KEY, JSON.stringify(invoices));
-  } catch (err) {
-    console.error('Error saving purchase invoices:', err);
-    throw err;
-  }
+  memoryPurchaseInvoiceCache = invoices;
 }
 
 export function getNextPurchaseInvoiceNumber() {
