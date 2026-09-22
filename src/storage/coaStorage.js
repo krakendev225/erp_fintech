@@ -40,6 +40,35 @@ export const INITIAL_COA_DATA = {
 
 let memoryCoaCache = null;
 
+export const CANONICAL_ACCOUNT_TYPES = [
+  { id: '1', code: '1', name: 'Asset', accountType: 'ASSET' },
+  { id: '2', code: '2', name: 'Liability', accountType: 'LIABILITY' },
+  { id: '3', code: '3', name: 'Equity', accountType: 'EQUITY' },
+  { id: '4', code: '4', name: 'Income', accountType: 'INCOME' },
+  { id: '5', code: '5', name: 'Expense', accountType: 'EXPENSE' },
+];
+
+export const CANONICAL_SUB_TYPES = [
+  { id: '11', code: '11', name: 'Current Assets', accountTypeId: '1', accountType: 'ASSET' },
+  { id: '12', code: '12', name: 'Fixed Assets', accountTypeId: '1', accountType: 'ASSET' },
+  { id: '21', code: '21', name: 'Current Liabilities', accountTypeId: '2', accountType: 'LIABILITY' },
+  { id: '31', code: '31', name: 'Capital & Reserves', accountTypeId: '3', accountType: 'EQUITY' },
+  { id: '41', code: '41', name: 'Sales & Revenue', accountTypeId: '4', accountType: 'INCOME' },
+  { id: '51', code: '51', name: 'Operating Expenses', accountTypeId: '5', accountType: 'EXPENSE' },
+  { id: '52', code: '52', name: 'Cost of Sales / Purchases', accountTypeId: '5', accountType: 'EXPENSE' },
+];
+
+export const CANONICAL_CONTROL_ACCOUNTS = [
+  { id: '111', code: '111', name: 'Cash & Bank Control', subTypeId: '11', accountTypeId: '1', accountType: 'ASSET' },
+  { id: '112', code: '112', name: 'Inventory Control', subTypeId: '11', accountTypeId: '1', accountType: 'ASSET' },
+  { id: '113', code: '113', name: 'Receivables Control', subTypeId: '11', accountTypeId: '1', accountType: 'ASSET' },
+  { id: '211', code: '211', name: 'Payables Control', subTypeId: '21', accountTypeId: '2', accountType: 'LIABILITY' },
+  { id: '311', code: '311', name: 'Equity Control', subTypeId: '31', accountTypeId: '3', accountType: 'EQUITY' },
+  { id: '411', code: '411', name: 'Sales Control', subTypeId: '41', accountTypeId: '4', accountType: 'INCOME' },
+  { id: '511', code: '511', name: 'General & Admin Expenses', subTypeId: '51', accountTypeId: '5', accountType: 'EXPENSE' },
+  { id: '521', code: '521', name: 'Purchases Control', subTypeId: '52', accountTypeId: '5', accountType: 'EXPENSE' },
+];
+
 export function transformPostgresAccountsToCOATree(pgAccounts = []) {
   let accountsArray = [];
   if (Array.isArray(pgAccounts)) {
@@ -51,16 +80,22 @@ export function transformPostgresAccountsToCOATree(pgAccounts = []) {
   }
 
   const accountByPgId = new Map();
-  accountsArray.forEach((acc) => accountByPgId.set(acc.id, acc));
+  accountsArray.forEach((acc) => {
+    accountByPgId.set(acc.id, acc);
+  });
 
-  const accountTypes = [];
-  const subTypes = [];
-  const controlAccounts = [];
-  const transactionalAccounts = [];
+  // 1. Initialize with canonical structural definitions
+  const typesMap = new Map(CANONICAL_ACCOUNT_TYPES.map((t) => [t.code, { ...t }]));
+  const subTypesMap = new Map(CANONICAL_SUB_TYPES.map((st) => [st.code, { ...st }]));
+  const controlMap = new Map(CANONICAL_CONTROL_ACCOUNTS.map((c) => [c.code, { ...c }]));
+  const transactionalMap = new Map();
 
+  // 2. Merge PostgreSQL accounts into tree structure
   accountsArray.forEach((acc) => {
     if (acc.level === 'TYPE') {
-      accountTypes.push({
+      const existing = typesMap.get(acc.code) || {};
+      typesMap.set(acc.code, {
+        ...existing,
         id: acc.code,
         name: acc.name,
         pgId: acc.id,
@@ -69,36 +104,47 @@ export function transformPostgresAccountsToCOATree(pgAccounts = []) {
       });
     } else if (acc.level === 'SUB_TYPE') {
       const parent = accountByPgId.get(acc.parentId);
-      subTypes.push({
+      const parentTypeCode = parent ? parent.code : acc.code.slice(0, 1);
+      const existing = subTypesMap.get(acc.code) || {};
+      subTypesMap.set(acc.code, {
+        ...existing,
         id: acc.code,
         name: acc.name,
-        accountTypeId: parent ? parent.code : '',
+        accountTypeId: parentTypeCode,
         pgId: acc.id,
         code: acc.code,
         parentId: acc.parentId,
       });
     } else if (acc.level === 'CONTROL') {
       const parentSub = accountByPgId.get(acc.parentId);
+      const parentSubCode = parentSub ? parentSub.code : acc.code.slice(0, 2);
       const parentType = parentSub ? accountByPgId.get(parentSub.parentId) : null;
-      controlAccounts.push({
+      const parentTypeCode = parentType ? parentType.code : acc.code.slice(0, 1);
+      const existing = controlMap.get(acc.code) || {};
+      controlMap.set(acc.code, {
+        ...existing,
         id: acc.code,
         name: acc.name,
-        subTypeId: parentSub ? parentSub.code : '',
-        accountTypeId: parentType ? parentType.code : '',
+        subTypeId: parentSubCode,
+        accountTypeId: parentTypeCode,
         pgId: acc.id,
         code: acc.code,
         parentId: acc.parentId,
       });
     } else if (acc.level === 'TRANSACTIONAL') {
       const parentCtrl = accountByPgId.get(acc.parentId);
+      const parentCtrlCode = parentCtrl ? parentCtrl.code : acc.code.slice(0, 3);
       const parentSub = parentCtrl ? accountByPgId.get(parentCtrl.parentId) : null;
+      const parentSubCode = parentSub ? parentSub.code : acc.code.slice(0, 2);
       const parentType = parentSub ? accountByPgId.get(parentSub.parentId) : null;
-      transactionalAccounts.push({
+      const parentTypeCode = parentType ? parentType.code : acc.code.slice(0, 1);
+
+      transactionalMap.set(acc.code, {
         id: acc.code,
         name: acc.name,
-        controlAccountId: parentCtrl ? parentCtrl.code : '',
-        subTypeId: parentSub ? parentSub.code : '',
-        accountTypeId: parentType ? parentType.code : '',
+        controlAccountId: parentCtrlCode,
+        subTypeId: parentSubCode,
+        accountTypeId: parentTypeCode,
         pgId: acc.id,
         code: acc.code,
         parentId: acc.parentId,
@@ -110,11 +156,11 @@ export function transformPostgresAccountsToCOATree(pgAccounts = []) {
   });
 
   return {
-    accountTypes,
-    subTypes,
-    controlAccounts,
-    transactionalAccounts,
-    rawPgAccounts: pgAccounts,
+    accountTypes: Array.from(typesMap.values()),
+    subTypes: Array.from(subTypesMap.values()),
+    controlAccounts: Array.from(controlMap.values()),
+    transactionalAccounts: Array.from(transactionalMap.values()),
+    rawPgAccounts: accountsArray,
   };
 }
 
