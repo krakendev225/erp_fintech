@@ -24,6 +24,19 @@ describe('Frontend API Client Layer Unit Tests', () => {
         port = server.address().port;
         // Authenticate admin for test suite
         try {
+          const bcrypt = (await import('bcryptjs')).default;
+          const adminHash = await bcrypt.hash('Admin@123456', 10);
+          await prisma.user.upsert({
+            where: { username: 'admin' },
+            update: { passwordHash: adminHash, isActive: true },
+            create: {
+              username: 'admin',
+              passwordHash: adminHash,
+              fullName: 'Admin User',
+              role: 'ADMIN',
+              isActive: true,
+            },
+          });
           const loginRes = await apiClient.post(`http://localhost:${port}/api/auth/login`, {
             username: 'admin',
             password: 'Admin@123456',

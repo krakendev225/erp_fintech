@@ -20,6 +20,9 @@ export function saveStockSubCategories() {
   // PostgreSQL is the single source of truth
 }
 
+let memoryStockCache = null;
+let memoryMovementCache = null;
+
 const itemCategoryAssignments = new Map();
 
 export function setItemCategoryAssignment(itemCode, categoryId, subCategoryId) {
