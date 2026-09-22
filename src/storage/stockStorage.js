@@ -1,39 +1,23 @@
-export const INITIAL_STOCK_CATEGORIES = Object.freeze([
-  { id: '1', code: '01', name: 'Ready-to-Wear (Stitched)' },
-  { id: '2', code: '02', name: 'Unstitched Fabrics' },
-  { id: '3', code: '03', name: 'Accessories & Shawls' },
-  { id: '4', code: '04', name: 'Footwear & Bags' },
-]);
+export const INITIAL_STOCK_CATEGORIES = Object.freeze([]);
 
-export const INITIAL_STOCK_SUBCATEGORIES = Object.freeze([
-  { id: '11', categoryId: '1', code: '0101', name: 'Kurtas & Shirts' },
-  { id: '12', categoryId: '1', code: '0102', name: '2-Piece & 3-Piece Suits' },
-  { id: '13', categoryId: '1', code: '0103', name: 'Trousers & Shalwars' },
-  { id: '21', categoryId: '2', code: '0201', name: 'Lawn & Cotton' },
-  { id: '22', categoryId: '2', code: '0202', name: 'Silk & Chiffon' },
-  { id: '23', categoryId: '2', code: '0203', name: 'Wool & Khaddar' },
-  { id: '31', categoryId: '3', code: '0301', name: 'Stoles & Dupattas' },
-  { id: '32', categoryId: '3', code: '0302', name: 'Shawls' },
-  { id: '41', categoryId: '4', code: '0401', name: 'Khussas & Footwear' },
-  { id: '42', categoryId: '4', code: '0402', name: 'Clutches & Bags' },
-]);
+export const INITIAL_STOCK_SUBCATEGORIES = Object.freeze([]);
 
 export const INITIAL_STOCK_ITEMS = Object.freeze([]);
 
 export function loadStockCategories() {
-  return INITIAL_STOCK_CATEGORIES;
+  return [];
 }
 
-export function saveStockCategories(categories) {
-  // Categories are immutable system metadata
+export function saveStockCategories() {
+  // PostgreSQL is the single source of truth
 }
 
 export function loadStockSubCategories() {
-  return INITIAL_STOCK_SUBCATEGORIES;
+  return [];
 }
 
-export function saveStockSubCategories(subCategories) {
-  // Subcategories are immutable system metadata
+export function saveStockSubCategories() {
+  // PostgreSQL is the single source of truth
 }
 
 let memoryStockCache = null;

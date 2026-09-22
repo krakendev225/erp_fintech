@@ -15,6 +15,8 @@ import {
   TrendingUp,
   RotateCcw,
   Barcode as BarcodeIcon,
+  MoreVertical,
+  Power,
 } from 'lucide-react';
 import {
   loadStockCategories,
@@ -31,32 +33,31 @@ import { stockApi } from '../../api/stock';
 import { reportsApi } from '../../api/reports.js';
 
 export default function ChartOfStocksPage() {
-  const [categories, setCategories] = useState(() => loadStockCategories());
-  const [subCategories, setSubCategories] = useState(() => loadStockSubCategories());
+  const [categories, setCategories] = useState([]);
+  const [subCategories, setSubCategories] = useState([]);
   const [stockItems, setStockItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState(null);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterActiveOnly, setFilterActiveOnly] = useState(false);
 
   // Cascading Selection State
-  const [selectedCategoryId, setSelectedCategoryId] = useState(() => categories[0]?.id || '1');
-  const [selectedSubCategoryId, setSelectedSubCategoryId] = useState(() => {
-    const firstSub = subCategories.find((s) => s.categoryId === (categories[0]?.id || '1'));
-    return firstSub ? firstSub.id : subCategories[0]?.id || '11';
-  });
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
+  const [selectedSubCategoryId, setSelectedSubCategoryId] = useState(null);
   const [selectedItemId, setSelectedItemId] = useState(null);
 
   // Form Mode: 'VIEW' | 'ADD' | 'EDIT'
   const [formMode, setFormMode] = useState('VIEW');
 
-  // Form Fields
+  // Form Fields for Stock Item
   const [formData, setFormData] = useState({
     itemCode: '',
     barcode: '',
     itemName: '',
-    categoryId: '1',
-    subCategoryId: '11',
+    categoryId: '',
+    subCategoryId: '',
     unit: 'Pcs',
     purchaseRate: 0,
     saleRate: 0,
@@ -69,19 +70,48 @@ export default function ChartOfStocksPage() {
   // Print Label Modal State
   const [showPrintModal, setShowPrintModal] = useState(false);
 
+  // Category / Subcategory Modal States
+  const [showAddCatModal, setShowAddCatModal] = useState(false);
+  const [catNameInput, setCatNameInput] = useState('');
+  const [catModalError, setCatModalError] = useState('');
+
+  const [editingCat, setEditingCat] = useState(null);
+  const [editCatNameInput, setEditCatNameInput] = useState('');
+
+  const [showAddSubCatModal, setShowAddSubCatModal] = useState(false);
+  const [subCatNameInput, setSubCatNameInput] = useState('');
+  const [subCatModalError, setSubCatModalError] = useState('');
+
+  const [editingSubCat, setEditingSubCat] = useState(null);
+  const [editSubCatNameInput, setEditSubCatNameInput] = useState('');
+
+  // Context Menu Dropdown Active IDs
+  const [activeCatMenuId, setActiveCatMenuId] = useState(null);
+  const [activeSubCatMenuId, setActiveSubCatMenuId] = useState(null);
+
   // Reload all data from PostgreSQL API
   const reloadData = useCallback(async () => {
     try {
-      const [pgItems, pgMovementsResponse] = await Promise.all([
+      setLoading(true);
+      setApiError(null);
+      const [cats, subs, pgItems, pgMovementsResponse] = await Promise.all([
+        stockApi.getStockCategories(),
+        stockApi.getStockSubCategories(),
         stockApi.getStockItems(),
         reportsApi.getStockMovements(),
       ]);
       const movementsData = Array.isArray(pgMovementsResponse) ? pgMovementsResponse : (pgMovementsResponse?.data || []);
+      setCategories(cats || []);
+      setSubCategories(subs || []);
+
       const synced = syncStockFromPostgres(pgItems);
       syncStockMovementsFromPostgres(movementsData);
       setStockItems(synced);
     } catch (err) {
       console.error('Error loading stock items from API:', err);
+      setApiError(err.message || 'Unable to load stock categories. Please try again.');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -89,10 +119,49 @@ export default function ChartOfStocksPage() {
     reloadData();
   }, [reloadData]);
 
-  // Filter SubCategories based on selected Category
+  // Keep selectedCategoryId valid
+  useEffect(() => {
+    if (categories.length > 0) {
+      if (!selectedCategoryId || !categories.some((c) => c.id === selectedCategoryId)) {
+        setSelectedCategoryId(categories[0].id);
+      }
+    } else {
+      setSelectedCategoryId(null);
+    }
+  }, [categories, selectedCategoryId]);
+
+  // Keep selectedSubCategoryId valid for the selected category
+  useEffect(() => {
+    if (selectedCategoryId) {
+      const validSubs = subCategories.filter((s) => s.categoryId === selectedCategoryId);
+      if (validSubs.length > 0) {
+        if (!selectedSubCategoryId || !validSubs.some((s) => s.id === selectedSubCategoryId)) {
+          setSelectedSubCategoryId(validSubs[0].id);
+        }
+      } else {
+        setSelectedSubCategoryId(null);
+      }
+    } else {
+      setSelectedSubCategoryId(null);
+    }
+  }, [subCategories, selectedCategoryId, selectedSubCategoryId]);
+
+  // Filter Categories based on Active Only
+  const filteredCategories = useMemo(() => {
+    if (filterActiveOnly) {
+      return categories.filter((c) => c.isActive !== false);
+    }
+    return categories;
+  }, [categories, filterActiveOnly]);
+
+  // Filter SubCategories based on selected Category and Active Only
   const filteredSubCategories = useMemo(() => {
-    return subCategories.filter((sub) => sub.categoryId === selectedCategoryId);
-  }, [subCategories, selectedCategoryId]);
+    let result = subCategories.filter((sub) => sub.categoryId === selectedCategoryId);
+    if (filterActiveOnly) {
+      result = result.filter((sub) => sub.isActive !== false);
+    }
+    return result;
+  }, [subCategories, selectedCategoryId, filterActiveOnly]);
 
   // Filter Items based on Cascading Selection or Search Query
   const filteredItems = useMemo(() => {
@@ -140,7 +209,7 @@ export default function ChartOfStocksPage() {
         setSelectedItemId(null);
       }
     }
-  }, [filteredItems, selectedCategoryId, selectedSubCategoryId, formMode]);
+  }, [filteredItems, selectedCategoryId, selectedSubCategoryId, formMode, selectedItemId]);
 
   // Update Form Data when selected item changes in VIEW mode
   useEffect(() => {
@@ -149,8 +218,8 @@ export default function ChartOfStocksPage() {
         itemCode: selectedItem.itemCode || '',
         barcode: selectedItem.barcode || selectedItem.itemCode || '',
         itemName: selectedItem.itemName || '',
-        categoryId: selectedItem.categoryId || selectedCategoryId,
-        subCategoryId: selectedItem.subCategoryId || selectedSubCategoryId,
+        categoryId: selectedItem.categoryId || selectedCategoryId || '',
+        subCategoryId: selectedItem.subCategoryId || selectedSubCategoryId || '',
         unit: selectedItem.unit || 'Pcs',
         purchaseRate: selectedItem.purchaseRate || 0,
         saleRate: selectedItem.saleRate || 0,
@@ -195,7 +264,7 @@ export default function ChartOfStocksPage() {
     return subCategories.find((s) => s.id === (formMode === 'VIEW' ? selectedItem?.subCategoryId || selectedSubCategoryId : formData.subCategoryId));
   }, [subCategories, selectedItem, selectedSubCategoryId, formData.subCategoryId, formMode]);
 
-  // Action Handlers
+  // Action Handlers for Cascading Navigation
   const handleSelectCategory = (catId) => {
     setSelectedCategoryId(catId);
     const firstSub = subCategories.find((s) => s.categoryId === catId);
@@ -222,14 +291,148 @@ export default function ChartOfStocksPage() {
     setFormMode('VIEW');
   };
 
+  // --- Category Actions ---
+
+  const handleSaveCategory = async (e) => {
+    e?.preventDefault();
+    setCatModalError('');
+    if (!catNameInput || !catNameInput.trim()) {
+      setCatModalError('Category name is required.');
+      return;
+    }
+    try {
+      const newCat = await stockApi.createStockCategory({ name: catNameInput.trim() });
+      setShowAddCatModal(false);
+      setCatNameInput('');
+      await reloadData();
+      if (newCat && newCat.id) {
+        setSelectedCategoryId(newCat.id);
+      }
+    } catch (err) {
+      setCatModalError(err.message || 'Failed to create category');
+    }
+  };
+
+  const handleUpdateCategory = async (e) => {
+    e?.preventDefault();
+    if (!editingCat) return;
+    if (!editCatNameInput || !editCatNameInput.trim()) {
+      alert('Category name is required.');
+      return;
+    }
+    try {
+      await stockApi.updateStockCategory(editingCat.id, { name: editCatNameInput.trim() });
+      setEditingCat(null);
+      setEditCatNameInput('');
+      await reloadData();
+    } catch (err) {
+      alert(`Update Failed: ${err.message}`);
+    }
+  };
+
+  const handleToggleCategoryActive = async (cat, e) => {
+    e?.stopPropagation();
+    setActiveCatMenuId(null);
+    try {
+      await stockApi.updateStockCategory(cat.id, { isActive: !cat.isActive });
+      await reloadData();
+    } catch (err) {
+      alert(`Operation Failed: ${err.message}`);
+    }
+  };
+
+  const handleDeleteCategory = async (cat, e) => {
+    e?.stopPropagation();
+    setActiveCatMenuId(null);
+    if (window.confirm(`Are you sure you want to delete category "${cat.name}" (${cat.code})?`)) {
+      try {
+        await stockApi.deleteStockCategory(cat.id);
+        await reloadData();
+      } catch (err) {
+        alert(`Deletion Rejected: ${err.message}`);
+      }
+    }
+  };
+
+  // --- SubCategory Actions ---
+
+  const handleSaveSubCategory = async (e) => {
+    e?.preventDefault();
+    setSubCatModalError('');
+    if (!selectedCategoryId) {
+      setSubCatModalError('Select a category first.');
+      return;
+    }
+    if (!subCatNameInput || !subCatNameInput.trim()) {
+      setSubCatModalError('Subcategory name is required.');
+      return;
+    }
+    try {
+      const newSub = await stockApi.createStockSubCategory({
+        categoryId: selectedCategoryId,
+        name: subCatNameInput.trim(),
+      });
+      setShowAddSubCatModal(false);
+      setSubCatNameInput('');
+      await reloadData();
+      if (newSub && newSub.id) {
+        setSelectedSubCategoryId(newSub.id);
+      }
+    } catch (err) {
+      setSubCatModalError(err.message || 'Failed to create subcategory');
+    }
+  };
+
+  const handleUpdateSubCategory = async (e) => {
+    e?.preventDefault();
+    if (!editingSubCat) return;
+    if (!editSubCatNameInput || !editSubCatNameInput.trim()) {
+      alert('Subcategory name is required.');
+      return;
+    }
+    try {
+      await stockApi.updateStockSubCategory(editingSubCat.id, { name: editSubCatNameInput.trim() });
+      setEditingSubCat(null);
+      setEditSubCatNameInput('');
+      await reloadData();
+    } catch (err) {
+      alert(`Update Failed: ${err.message}`);
+    }
+  };
+
+  const handleToggleSubCategoryActive = async (sub, e) => {
+    e?.stopPropagation();
+    setActiveSubCatMenuId(null);
+    try {
+      await stockApi.updateStockSubCategory(sub.id, { isActive: !sub.isActive });
+      await reloadData();
+    } catch (err) {
+      alert(`Operation Failed: ${err.message}`);
+    }
+  };
+
+  const handleDeleteSubCategory = async (sub, e) => {
+    e?.stopPropagation();
+    setActiveSubCatMenuId(null);
+    if (window.confirm(`Are you sure you want to delete subcategory "${sub.name}" (${sub.code})?`)) {
+      try {
+        await stockApi.deleteStockSubCategory(sub.id);
+        await reloadData();
+      } catch (err) {
+        alert(`Deletion Rejected: ${err.message}`);
+      }
+    }
+  };
+
+  // Item Action Handlers
   const handleStartAdd = () => {
     const nextCode = getNextItemCode();
     setFormData({
       itemCode: nextCode,
       barcode: nextCode,
       itemName: '',
-      categoryId: selectedCategoryId || categories[0]?.id || '1',
-      subCategoryId: selectedSubCategoryId || filteredSubCategories[0]?.id || '11',
+      categoryId: selectedCategoryId || categories[0]?.id || '',
+      subCategoryId: selectedSubCategoryId || filteredSubCategories[0]?.id || '',
       unit: 'Pcs',
       purchaseRate: '',
       saleRate: '',
@@ -247,8 +450,8 @@ export default function ChartOfStocksPage() {
       itemCode: selectedItem.itemCode || '',
       barcode: selectedItem.barcode || selectedItem.itemCode || '',
       itemName: selectedItem.itemName || '',
-      categoryId: selectedItem.categoryId || selectedCategoryId,
-      subCategoryId: selectedItem.subCategoryId || selectedSubCategoryId,
+      categoryId: selectedItem.categoryId || selectedCategoryId || '',
+      subCategoryId: selectedItem.subCategoryId || selectedSubCategoryId || '',
       unit: selectedItem.unit || 'Pcs',
       purchaseRate: selectedItem.purchaseRate || '',
       saleRate: selectedItem.saleRate || '',
@@ -267,8 +470,8 @@ export default function ChartOfStocksPage() {
         itemCode: selectedItem.itemCode || '',
         barcode: selectedItem.barcode || selectedItem.itemCode || '',
         itemName: selectedItem.itemName || '',
-        categoryId: selectedItem.categoryId || selectedCategoryId,
-        subCategoryId: selectedItem.subCategoryId || selectedSubCategoryId,
+        categoryId: selectedItem.categoryId || selectedCategoryId || '',
+        subCategoryId: selectedItem.subCategoryId || selectedSubCategoryId || '',
         unit: selectedItem.unit || 'Pcs',
         purchaseRate: selectedItem.purchaseRate || 0,
         saleRate: selectedItem.saleRate || 0,
@@ -337,6 +540,12 @@ export default function ChartOfStocksPage() {
 
   return (
     <section className="page active" style={{ padding: '0' }}>
+      {apiError && (
+        <div style={{ padding: '10px 16px', background: '#FEF2F2', borderBottom: '1px solid #FCA5A5', color: '#DC2626', fontSize: '12px', fontWeight: '600' }}>
+          {apiError}
+        </div>
+      )}
+
       {/* 1. TOP TOOLBAR */}
       <div className="stock-toolbar">
         <div className="stock-toolbar-left">
@@ -435,57 +644,257 @@ export default function ChartOfStocksPage() {
         <div className="stock-explorer-pane">
           {/* Column 1: Category */}
           <div className="stock-tree-col-1">
-            <div className="stock-column-header">
-              <span>1. Category</span>
-              <span className="stock-column-count">{categories.length}</span>
+            <div className="stock-column-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>1. Category</span>
+                <span className="stock-column-count">{filteredCategories.length}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCatNameInput('');
+                  setCatModalError('');
+                  setShowAddCatModal(true);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#C27A4E',
+                  fontWeight: '600',
+                  fontSize: '11px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '2px',
+                }}
+                title="Add Stock Category"
+              >
+                <Plus size={13} />
+                <span>Add</span>
+              </button>
             </div>
             <div className="stock-column-body">
-              {categories.map((cat) => {
-                const isSelected = !searchQuery && selectedCategoryId === cat.id;
-                return (
-                  <div
-                    key={cat.id}
-                    onClick={() => handleSelectCategory(cat.id)}
-                    className={`stock-row-item ${isSelected ? 'active' : ''}`}
-                    title={`${cat.code} - ${cat.name}`}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span className="stock-item-code">{cat.code}</span>
-                      <ChevronRight size={12} color={isSelected ? '#C27A4E' : '#D5D0C7'} />
+              {filteredCategories.length === 0 ? (
+                <div style={{ padding: '30px 10px', textAlign: 'center', fontSize: '11px', color: '#A09893' }}>
+                  No categories
+                </div>
+              ) : (
+                filteredCategories.map((cat) => {
+                  const isSelected = !searchQuery && selectedCategoryId === cat.id;
+                  const isMenuActive = activeCatMenuId === cat.id;
+                  return (
+                    <div
+                      key={cat.id}
+                      onClick={() => handleSelectCategory(cat.id)}
+                      className={`stock-row-item ${isSelected ? 'active' : ''}`}
+                      title={`${cat.code} - ${cat.name}`}
+                      style={{ position: 'relative' }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span className="stock-item-code">{cat.code}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveCatMenuId(isMenuActive ? null : cat.id);
+                            }}
+                            style={{ background: 'none', border: 'none', color: '#88807B', cursor: 'pointer', padding: '2px' }}
+                            title="Category Actions"
+                          >
+                            <MoreVertical size={12} />
+                          </button>
+                          <ChevronRight size={12} color={isSelected ? '#C27A4E' : '#D5D0C7'} />
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span className="stock-item-title">{cat.name}</span>
+                        {cat.isActive === false && (
+                          <span style={{ fontSize: '9px', color: '#DC2626', fontWeight: '600' }}>Inactive</span>
+                        )}
+                      </div>
+
+                      {/* Contextual Action Menu */}
+                      {isMenuActive && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            right: '8px',
+                            top: '24px',
+                            background: '#FFFFFF',
+                            border: '1px solid #E2DDD5',
+                            borderRadius: '6px',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+                            zIndex: 20,
+                            minWidth: '120px',
+                            padding: '4px 0',
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveCatMenuId(null);
+                              setEditingCat(cat);
+                              setEditCatNameInput(cat.name);
+                            }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '6px 10px', fontSize: '11px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#1A1716' }}
+                          >
+                            <Edit3 size={11} color="#C27A4E" />
+                            <span>Edit Name</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleCategoryActive(cat, e)}
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '6px 10px', fontSize: '11px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: cat.isActive !== false ? '#D97706' : '#15803D' }}
+                          >
+                            <Power size={11} />
+                            <span>{cat.isActive !== false ? 'Deactivate' : 'Activate'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteCategory(cat, e)}
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '6px 10px', fontSize: '11px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#DC2626' }}
+                          >
+                            <Trash2 size={11} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <span className="stock-item-title">{cat.name}</span>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
           {/* Column 2: Sub Category */}
           <div className="stock-tree-col-2">
-            <div className="stock-column-header">
-              <span>2. Sub Category</span>
-              <span className="stock-column-count">{filteredSubCategories.length}</span>
+            <div className="stock-column-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>2. Sub Category</span>
+                <span className="stock-column-count">{filteredSubCategories.length}</span>
+              </div>
+              <button
+                type="button"
+                disabled={!selectedCategoryId}
+                onClick={() => {
+                  if (!selectedCategoryId) {
+                    alert('Select a category first.');
+                    return;
+                  }
+                  setSubCatNameInput('');
+                  setSubCatModalError('');
+                  setShowAddSubCatModal(true);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: selectedCategoryId ? '#C27A4E' : '#A09893',
+                  fontWeight: '600',
+                  fontSize: '11px',
+                  cursor: selectedCategoryId ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '2px',
+                  opacity: selectedCategoryId ? 1 : 0.5,
+                }}
+                title={selectedCategoryId ? 'Add Stock Subcategory' : 'Select a category first'}
+              >
+                <Plus size={13} />
+                <span>Add</span>
+              </button>
             </div>
             <div className="stock-column-body">
               {filteredSubCategories.length === 0 ? (
                 <div style={{ padding: '30px 10px', textAlign: 'center', fontSize: '11px', color: '#A09893' }}>
-                  No sub categories
+                  {selectedCategoryId ? 'No sub categories' : 'Select a category first'}
                 </div>
               ) : (
                 filteredSubCategories.map((sub) => {
                   const isSelected = !searchQuery && selectedSubCategoryId === sub.id;
+                  const isMenuActive = activeSubCatMenuId === sub.id;
                   return (
                     <div
                       key={sub.id}
                       onClick={() => handleSelectSubCategory(sub.id)}
                       className={`stock-row-item ${isSelected ? 'active' : ''}`}
                       title={`${sub.code} - ${sub.name}`}
+                      style={{ position: 'relative' }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span className="stock-item-code">{sub.code}</span>
-                        <ChevronRight size={12} color={isSelected ? '#C27A4E' : '#D5D0C7'} />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveSubCatMenuId(isMenuActive ? null : sub.id);
+                            }}
+                            style={{ background: 'none', border: 'none', color: '#88807B', cursor: 'pointer', padding: '2px' }}
+                            title="Subcategory Actions"
+                          >
+                            <MoreVertical size={12} />
+                          </button>
+                          <ChevronRight size={12} color={isSelected ? '#C27A4E' : '#D5D0C7'} />
+                        </div>
                       </div>
-                      <span className="stock-item-title">{sub.name}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span className="stock-item-title">{sub.name}</span>
+                        {sub.isActive === false && (
+                          <span style={{ fontSize: '9px', color: '#DC2626', fontWeight: '600' }}>Inactive</span>
+                        )}
+                      </div>
+
+                      {/* Contextual Action Menu */}
+                      {isMenuActive && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            right: '8px',
+                            top: '24px',
+                            background: '#FFFFFF',
+                            border: '1px solid #E2DDD5',
+                            borderRadius: '6px',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+                            zIndex: 20,
+                            minWidth: '120px',
+                            padding: '4px 0',
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveSubCatMenuId(null);
+                              setEditingSubCat(sub);
+                              setEditSubCatNameInput(sub.name);
+                            }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '6px 10px', fontSize: '11px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#1A1716' }}
+                          >
+                            <Edit3 size={11} color="#C27A4E" />
+                            <span>Edit Name</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleSubCategoryActive(sub, e)}
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '6px 10px', fontSize: '11px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: sub.isActive !== false ? '#D97706' : '#15803D' }}
+                          >
+                            <Power size={11} />
+                            <span>{sub.isActive !== false ? 'Deactivate' : 'Activate'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteSubCategory(sub, e)}
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '6px 10px', fontSize: '11px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#DC2626' }}
+                          >
+                            <Trash2 size={11} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -1018,6 +1427,148 @@ export default function ChartOfStocksPage() {
           </div>
         </div>
       </div>
+
+      {/* ADD CATEGORY MODAL */}
+      {showAddCatModal && (
+        <div className="stock-modal-backdrop" onClick={() => setShowAddCatModal(false)}>
+          <div className="stock-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
+            <div style={{ padding: '12px 18px', borderBottom: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: '700', color: '#1A1716' }}>Add Category</span>
+              <button onClick={() => setShowAddCatModal(false)} style={{ background: 'none', border: 'none', color: '#88807B', cursor: 'pointer' }}>✕</button>
+            </div>
+            <form onSubmit={handleSaveCategory}>
+              <div style={{ padding: '20px' }}>
+                {catModalError && (
+                  <div style={{ marginBottom: '12px', padding: '8px 12px', background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '4px', color: '#DC2626', fontSize: '11.5px' }}>
+                    {catModalError}
+                  </div>
+                )}
+                <label className="coa-field-label">Category Name <span style={{ color: '#DC2626' }}>*</span></label>
+                <input
+                  type="text"
+                  className="coa-input"
+                  placeholder="e.g. Ready-to-Wear (Stitched)"
+                  value={catNameInput}
+                  onChange={(e) => setCatNameInput(e.target.value)}
+                  autoFocus
+                  required
+                />
+                <p style={{ fontSize: '10.5px', color: '#88807B', marginTop: '6px' }}>
+                  The category code will be automatically generated by the server.
+                </p>
+              </div>
+              <div style={{ padding: '12px 18px', borderTop: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="coa-action-icon-btn" onClick={() => setShowAddCatModal(false)}>Cancel</button>
+                <button type="submit" className="btn" style={{ background: '#1C1614', color: '#FFF', padding: '6px 14px', fontSize: '12px' }}>Save Category</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT CATEGORY MODAL */}
+      {editingCat && (
+        <div className="stock-modal-backdrop" onClick={() => setEditingCat(null)}>
+          <div className="stock-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
+            <div style={{ padding: '12px 18px', borderBottom: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: '700', color: '#1A1716' }}>Edit Category — {editingCat.code}</span>
+              <button onClick={() => setEditingCat(null)} style={{ background: 'none', border: 'none', color: '#88807B', cursor: 'pointer' }}>✕</button>
+            </div>
+            <form onSubmit={handleUpdateCategory}>
+              <div style={{ padding: '20px' }}>
+                <label className="coa-field-label">Category Name <span style={{ color: '#DC2626' }}>*</span></label>
+                <input
+                  type="text"
+                  className="coa-input"
+                  value={editCatNameInput}
+                  onChange={(e) => setEditCatNameInput(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+              <div style={{ padding: '12px 18px', borderTop: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="coa-action-icon-btn" onClick={() => setEditingCat(null)}>Cancel</button>
+                <button type="submit" className="btn" style={{ background: '#1C1614', color: '#FFF', padding: '6px 14px', fontSize: '12px' }}>Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD SUBCATEGORY MODAL */}
+      {showAddSubCatModal && (
+        <div className="stock-modal-backdrop" onClick={() => setShowAddSubCatModal(false)}>
+          <div className="stock-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
+            <div style={{ padding: '12px 18px', borderBottom: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: '700', color: '#1A1716' }}>Add Sub Category</span>
+              <button onClick={() => setShowAddSubCatModal(false)} style={{ background: 'none', border: 'none', color: '#88807B', cursor: 'pointer' }}>✕</button>
+            </div>
+            <form onSubmit={handleSaveSubCategory}>
+              <div style={{ padding: '20px' }}>
+                {subCatModalError && (
+                  <div style={{ marginBottom: '12px', padding: '8px 12px', background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '4px', color: '#DC2626', fontSize: '11.5px' }}>
+                    {subCatModalError}
+                  </div>
+                )}
+                <div style={{ marginBottom: '14px' }}>
+                  <label className="coa-field-label">Parent Category</label>
+                  <div style={{ padding: '8px 12px', background: '#F8F7F5', border: '1px solid #E2DDD5', borderRadius: '4px', fontSize: '12px', fontWeight: '600', color: '#1A1716' }}>
+                    {currentCategory ? `${currentCategory.code} — ${currentCategory.name}` : 'No Category Selected'}
+                  </div>
+                </div>
+                <div>
+                  <label className="coa-field-label">Sub Category Name <span style={{ color: '#DC2626' }}>*</span></label>
+                  <input
+                    type="text"
+                    className="coa-input"
+                    placeholder="e.g. Kurtas & Shirts"
+                    value={subCatNameInput}
+                    onChange={(e) => setSubCatNameInput(e.target.value)}
+                    autoFocus
+                    required
+                  />
+                  <p style={{ fontSize: '10.5px', color: '#88807B', marginTop: '6px' }}>
+                    The subcategory code will be automatically generated by the server.
+                  </p>
+                </div>
+              </div>
+              <div style={{ padding: '12px 18px', borderTop: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="coa-action-icon-btn" onClick={() => setShowAddSubCatModal(false)}>Cancel</button>
+                <button type="submit" className="btn" style={{ background: '#1C1614', color: '#FFF', padding: '6px 14px', fontSize: '12px' }}>Save Sub Category</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT SUBCATEGORY MODAL */}
+      {editingSubCat && (
+        <div className="stock-modal-backdrop" onClick={() => setEditingSubCat(null)}>
+          <div className="stock-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
+            <div style={{ padding: '12px 18px', borderBottom: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: '700', color: '#1A1716' }}>Edit Sub Category — {editingSubCat.code}</span>
+              <button onClick={() => setEditingSubCat(null)} style={{ background: 'none', border: 'none', color: '#88807B', cursor: 'pointer' }}>✕</button>
+            </div>
+            <form onSubmit={handleUpdateSubCategory}>
+              <div style={{ padding: '20px' }}>
+                <label className="coa-field-label">Sub Category Name <span style={{ color: '#DC2626' }}>*</span></label>
+                <input
+                  type="text"
+                  className="coa-input"
+                  value={editSubCatNameInput}
+                  onChange={(e) => setEditSubCatNameInput(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+              <div style={{ padding: '12px 18px', borderTop: '1px solid #EAE6E1', background: '#FAF9F7', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="coa-action-icon-btn" onClick={() => setEditingSubCat(null)}>Cancel</button>
+                <button type="submit" className="btn" style={{ background: '#1C1614', color: '#FFF', padding: '6px 14px', fontSize: '12px' }}>Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* PRINT LABEL MODAL */}
       {showPrintModal && selectedItem && (

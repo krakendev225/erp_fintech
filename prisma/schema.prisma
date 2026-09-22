@@ -443,3 +443,35 @@ model AuditLog {
   @@index([entity, entityId])
   @@map("audit_logs")
 }
+
+model StockCategory {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  subCategories StockSubCategory[]
+
+  @@index([code])
+  @@map("stock_categories")
+}
+
+model StockSubCategory {
+  id         String   @id @default(uuid())
+  categoryId String
+  code       String   @unique
+  name       String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category StockCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([categoryId, name])
+  @@index([categoryId])
+  @@index([code])
+  @@map("stock_subcategories")
+}
+

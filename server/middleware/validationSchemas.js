@@ -319,6 +319,77 @@ export const stockSchemas = {
       return errors;
     },
   },
+  createCategory: {
+    body: (body) => {
+      const errors = [];
+      if (!isNonEmptyString(body.name)) {
+        errors.push({ field: 'name', message: 'Category name is required and cannot be empty.' });
+      }
+      return errors;
+    },
+  },
+  updateCategory: {
+    params: (params) => {
+      const errors = [];
+      if (!isUUID(params.id)) {
+        errors.push({ field: 'id', message: 'Category ID must be a valid UUID.' });
+      }
+      return errors;
+    },
+    body: (body) => {
+      const errors = [];
+      if (body.name !== undefined && !isNonEmptyString(body.name)) {
+        errors.push({ field: 'name', message: 'Category name cannot be empty.' });
+      }
+      return errors;
+    },
+  },
+  deleteCategory: {
+    params: (params) => {
+      const errors = [];
+      if (!isUUID(params.id)) {
+        errors.push({ field: 'id', message: 'Category ID must be a valid UUID.' });
+      }
+      return errors;
+    },
+  },
+  createSubCategory: {
+    body: (body) => {
+      const errors = [];
+      if (!isUUID(body.categoryId)) {
+        errors.push({ field: 'categoryId', message: 'Category ID is required and must be a valid UUID.' });
+      }
+      if (!isNonEmptyString(body.name)) {
+        errors.push({ field: 'name', message: 'Subcategory name is required and cannot be empty.' });
+      }
+      return errors;
+    },
+  },
+  updateSubCategory: {
+    params: (params) => {
+      const errors = [];
+      if (!isUUID(params.id)) {
+        errors.push({ field: 'id', message: 'Subcategory ID must be a valid UUID.' });
+      }
+      return errors;
+    },
+    body: (body) => {
+      const errors = [];
+      if (body.name !== undefined && !isNonEmptyString(body.name)) {
+        errors.push({ field: 'name', message: 'Subcategory name cannot be empty.' });
+      }
+      return errors;
+    },
+  },
+  deleteSubCategory: {
+    params: (params) => {
+      const errors = [];
+      if (!isUUID(params.id)) {
+        errors.push({ field: 'id', message: 'Subcategory ID must be a valid UUID.' });
+      }
+      return errors;
+    },
+  },
 };
 
 // --- Invoice Schemas ---
