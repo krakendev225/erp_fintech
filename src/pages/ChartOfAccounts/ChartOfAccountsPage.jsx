@@ -323,7 +323,14 @@ export default function ChartOfAccountsPage({ onNavigate }) {
       const parentType = coaData.accountTypes.find((t) => t.id === selectedTypeId);
       const accType = parentType?.accountType || 'ASSET';
       const normalBal = (accType === 'ASSET' || accType === 'EXPENSE') ? 'DEBIT' : 'CREDIT';
-      const role = (accType === 'ASSET' || accType === 'LIABILITY' || accType === 'EQUITY') ? 'BALANCE_SHEET' : 'PROFIT_AND_LOSS';
+      const roleMap = {
+        ASSET: 'ASSET',
+        LIABILITY: 'LIABILITY',
+        EQUITY: 'EQUITY',
+        INCOME: 'REVENUE',
+        EXPENSE: 'EXPENSE',
+      };
+      const role = roleMap[accType] || 'ASSET';
 
       try {
         await accountsApi.createAccount({

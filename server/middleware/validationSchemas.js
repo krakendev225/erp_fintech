@@ -147,6 +147,10 @@ export const accountSchemas = {
           errors.push({ field: 'normalBalance', message: 'Invalid normal balance. Must be DEBIT or CREDIT.' });
         }
       }
+      const validReportRoles = ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'CONTRA_REVENUE', 'PURCHASE', 'CONTRA_PURCHASE', 'EXPENSE', 'CAPITAL'];
+      if (body.reportRole && !validReportRoles.includes(body.reportRole)) {
+        errors.push({ field: 'reportRole', message: `Invalid reportRole. Allowed: ${validReportRoles.join(', ')}.` });
+      }
       return errors;
     },
   },

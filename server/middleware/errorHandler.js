@@ -12,9 +12,11 @@ export function errorHandler(err, req, res, next) {
     } else if (err.code === 'P2002') {
       status = 409;
     } else if (
-      err.message &&
+      err.name === 'PrismaClientValidationError' ||
+      (err.message &&
       (err.message.includes('required') ||
         err.message.includes('invalid') ||
+        err.message.includes('Invalid') ||
         err.message.includes('Cannot') ||
         err.message.includes('Insufficient') ||
         err.message.includes('Unbalanced') ||
@@ -23,7 +25,7 @@ export function errorHandler(err, req, res, next) {
         err.message.includes('prohibited') ||
         err.message.includes('is not a') ||
         err.message.includes('is inactive') ||
-        err.message.includes('Maximum available'))
+        err.message.includes('Maximum available')))
     ) {
       status = 400;
     } else {
