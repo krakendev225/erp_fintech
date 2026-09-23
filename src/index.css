@@ -6,20 +6,20 @@
      ========================================================================== */
 
   /* Canvas & Structural Backgrounds */
-  --bg-canvas: #F8F7F5;
+  --bg-canvas: #F3EFEA;
   --bg-sidebar: #1C1614;
   --bg-sidebar-elevated: #261F1D;
   --bg-sidebar-hover: rgba(255, 255, 255, 0.05);
   --bg-sidebar-active: rgba(255, 255, 255, 0.09);
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F4F2EE;
-  --bg-subtle-hover: #ECE8E1;
+  --bg-subtle: #EBE5DC;
+  --bg-subtle-hover: #E0D8CD;
   --bg-input: #FFFFFF;
-  --bg-input-readonly: #F5F3EF;
+  --bg-input-readonly: #ECE7DF;
 
   /* Borders & Dividers */
-  --border-subtle: #E7E3DC;
-  --border-subtle-light: #F0ECE6;
+  --border-subtle: #DCD4C8;
+  --border-subtle-light: #E8E2D7;
   --border-sidebar: rgba(255, 255, 255, 0.08);
   --border-focus: #C27A4E;
 
@@ -45,9 +45,9 @@
   --info-border: #BFDBFE;
 
   /* Typography / Text Hierarchy */
-  --text-heading: #1A1716;
-  --text-body: #4A4441;
-  --text-muted: #88807B;
+  --text-heading: #141110;
+  --text-body: #332D29;
+  --text-muted: #68605A;
   --text-sidebar-title: #FFFFFF;
   --text-sidebar-muted: rgba(255, 255, 255, 0.45);
   --text-sidebar-link: rgba(255, 255, 255, 0.85);
@@ -59,8 +59,8 @@
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 12px;
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  --shadow-subtle: 0 1px 2px rgba(28, 22, 20, 0.05);
+  --shadow-card: 0 1px 4px rgba(28, 22, 20, 0.06), 0 1px 2px rgba(28, 22, 20, 0.04);
   --shadow-dropdown: 0 10px 25px -5px rgba(28, 22, 20, 0.12), 0 8px 10px -6px rgba(28, 22, 20, 0.08);
   --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 
