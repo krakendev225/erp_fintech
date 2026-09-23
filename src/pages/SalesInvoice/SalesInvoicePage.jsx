@@ -1,10 +1,5 @@
-import { useState, useEffect } from 'react';
-import Panel from '../../components/ui/Panel';
-import {
-  getSalesAccounts,
-  getCustomerAccounts,
-  getAllTransactionalAccounts,
-} from '../../storage/coaStorage';
+import AccountSelect from '../../components/forms/AccountSelect';
+import { useAccounts } from '../../context/AccountContext';
 import { getActiveStockItems, getAllStockItems } from '../../storage/stockStorage';
 import {
   loadSalesInvoices,
@@ -17,13 +12,13 @@ import { invoicesApi } from '../../api/invoices';
 import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function SalesInvoicePage({ targetVoucherNo }) {
+  const { getSalesAccounts, getCustomerAccounts } = useAccounts();
+
   const [invoices, setInvoices] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD'
 
   // Lookups
-  const [salesAccounts, setSalesAccounts] = useState([]);
-  const [customerAccounts, setCustomerAccounts] = useState([]);
   const [activeStockItems, setActiveStockItems] = useState([]);
   const [allStockMaster, setAllStockMaster] = useState([]);
 
@@ -46,19 +41,16 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
 
   const reloadLookups = () => {
     const sAccs = getSalesAccounts();
-    const allCOA = getAllTransactionalAccounts();
     const cAccs = getCustomerAccounts();
     const activeItems = getActiveStockItems();
     const allItems = getAllStockItems();
 
-    setSalesAccounts(sAccs.length > 0 ? sAccs : allCOA);
-    setCustomerAccounts(cAccs.length > 0 ? cAccs : allCOA);
     setActiveStockItems(activeItems);
     setAllStockMaster(allItems);
 
     return {
-      defaultSalesAcc: sAccs.length > 0 ? sAccs[0].id : (allCOA[0]?.id || ''),
-      defaultCustomerAcc: cAccs.length > 0 ? cAccs[0].id : (allCOA[0]?.id || ''),
+      defaultSalesAcc: sAccs.length > 0 ? sAccs[0].id : '',
+      defaultCustomerAcc: cAccs.length > 0 ? cAccs[0].id : '',
     };
   };
 
@@ -112,6 +104,8 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   }, [customerAccountId, invoices]);
 
   const initNewInvoice = (defaultSalesAccId, defaultCustAccId) => {
+    const sAccs = getSalesAccounts();
+    const cAccs = getCustomerAccounts();
     setFormMode('ADD');
     setVoucherUid(getNextSalesVoucherUid());
     setVoucherNo(getNextSalesInvoiceNumber());
@@ -120,8 +114,8 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
     setSalesPerson('');
     setLocation('');
     setBillNo('');
-    setSalesAccountId(defaultSalesAccId || salesAccounts[0]?.id || '');
-    setCustomerAccountId(defaultCustAccId || customerAccounts[0]?.id || '');
+    setSalesAccountId(defaultSalesAccId || sAccs[0]?.id || '');
+    setCustomerAccountId(defaultCustAccId || cAccs[0]?.id || '');
     setDescription('');
     setLines([
       {
@@ -240,15 +234,18 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
   // Action Handlers
   const handleSave = async () => {
     try {
-      const salesAcc = salesAccounts.find(
-        (a) => a.id === salesAccountId || a.pgId === salesAccountId || a.code === salesAccountId
+      const sAccs = getSalesAccounts();
+      const cAccs = getCustomerAccounts();
+
+      const salesAcc = sAccs.find(
+        (a) => a.id === salesAccountId || a.code === salesAccountId
       );
-      const customerAcc = customerAccounts.find(
-        (a) => a.id === customerAccountId || a.pgId === customerAccountId || a.code === customerAccountId
+      const customerAcc = cAccs.find(
+        (a) => a.id === customerAccountId || a.code === customerAccountId
       );
 
-      const salesAccPgId = salesAcc?.pgId || (salesAccountId && salesAccountId.length > 20 ? salesAccountId : null);
-      const customerAccPgId = customerAcc?.pgId || (customerAccountId && customerAccountId.length > 20 ? customerAccountId : null);
+      const salesAccPgId = salesAcc?.id || (salesAccountId && salesAccountId.length > 20 ? salesAccountId : null);
+      const customerAccPgId = customerAcc?.id || (customerAccountId && customerAccountId.length > 20 ? customerAccountId : null);
 
       if (!salesAccPgId) {
         alert('Selected Sales Account does not have a valid PostgreSQL reference. Please select a valid account from Chart of Accounts.');
@@ -415,35 +412,27 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
 
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Sales A/c *</span>
-                <select
-                  className="erp-filter-select"
+                <AccountSelect
                   style={{ width: '100%' }}
                   value={salesAccountId}
                   disabled={isReadOnly}
                   onChange={(e) => setSalesAccountId(e.target.value)}
-                >
-                  {salesAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code || acc.id} — {acc.name}
-                    </option>
-                  ))}
-                </select>
+                  getValidAccounts={getSalesAccounts}
+                  placeholder="-- Select Sales A/c --"
+                  emptyMessage="No valid Sales accounts available."
+                />
               </div>
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Customer A/c *</span>
-                <select
-                  className="erp-filter-select"
+                <AccountSelect
                   style={{ width: '100%' }}
                   value={customerAccountId}
                   disabled={isReadOnly}
                   onChange={(e) => setCustomerAccountId(e.target.value)}
-                >
-                  {customerAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code || acc.id} — {acc.name}
-                    </option>
-                  ))}
-                </select>
+                  getValidAccounts={getCustomerAccounts}
+                  placeholder="-- Select Customer A/c --"
+                  emptyMessage="No valid Customer accounts available."
+                />
               </div>
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Customer Current Bal.</span>

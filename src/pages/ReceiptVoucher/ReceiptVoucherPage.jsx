@@ -1,14 +1,11 @@
-import { useState, useEffect } from 'react';
-import Panel from '../../components/ui/Panel';
-import Button from '../../components/ui/Button';
-import { getCashBankAccounts, getAllTransactionalAccounts } from '../../storage/coaStorage';
+import AccountSelect from '../../components/forms/AccountSelect';
+import { useAccounts } from '../../context/AccountContext';
 import { loadVouchers, getNextVoucherNumber, syncVouchersFromPostgres } from '../../storage/voucherStorage';
 import { vouchersApi } from '../../api/vouchers';
 import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function ReceiptVoucherPage({ targetVoucherNo }) {
-  const [cashBankAccounts, setCashBankAccounts] = useState([]);
-  const [allAccounts, setAllAccounts] = useState([]);
+  const { getCashBankAccounts, getReceiptDetailAccounts, accounts } = useAccounts();
   const [isViewingSaved, setIsViewingSaved] = useState(false);
 
   const todayIso = new Date().toISOString().split('T')[0];
@@ -31,9 +28,6 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
 
         if (!isMounted) return;
         const cashBankList = getCashBankAccounts();
-        const allAccountsList = getAllTransactionalAccounts();
-        setCashBankAccounts(cashBankList);
-        setAllAccounts(allAccountsList);
 
         if (targetVoucherNo) {
           const allSaved = loadVouchers();
@@ -73,7 +67,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
     return () => {
       isMounted = false;
     };
-  }, [targetVoucherNo]);
+  }, [targetVoucherNo, getCashBankAccounts, cashBankAccountId]);
 
   const totalAmount = lines.reduce((acc, line) => {
     const val = parseFloat(line.amount);
@@ -106,7 +100,8 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
       const updated = [...prev];
       const target = { ...updated[index], [field]: value };
       if (field === 'accountId') {
-        const found = allAccounts.find((a) => a.id === value);
+        const detailAccs = getReceiptDetailAccounts();
+        const found = detailAccs.find((a) => a.id === value || a.code === value);
         target.accountName = found ? found.name : '';
       }
       updated[index] = target;
@@ -129,10 +124,14 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
         return;
       }
 
-      const cashBankObj = cashBankAccounts.find(
+      const detailAccs = getReceiptDetailAccounts();
+      const cashBankList = getCashBankAccounts();
+
+      const cashBankObj = cashBankList.find(
         (c) => c.id === cashBankAccountId || c.code === cashBankAccountId
       );
-      if (!cashBankObj || !cashBankObj.pgId) {
+      const targetCashBankId = cashBankObj?.id || (cashBankAccountId && cashBankAccountId.length > 20 ? cashBankAccountId : null);
+      if (!targetCashBankId) {
         alert('Cash / Bank Account PostgreSQL reference missing.');
         return;
       }
@@ -146,8 +145,9 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
           alert(`Line ${i + 1}: Received From Account is required.`);
           return;
         }
-        const accObj = allAccounts.find((a) => a.id === l.accountId || a.code === l.accountId);
-        if (!accObj || !accObj.pgId) {
+        const accObj = detailAccs.find((a) => a.id === l.accountId || a.code === l.accountId) || accounts.find((a) => a.id === l.accountId);
+        const targetAccId = accObj?.id || (l.accountId && l.accountId.length > 20 ? l.accountId : null);
+        if (!targetAccId) {
           alert(`Line ${i + 1}: Account PostgreSQL reference missing.`);
           return;
         }
@@ -157,7 +157,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
           return;
         }
         creditDetailLines.push({
-          accountId: accObj.pgId,
+          accountId: targetAccId,
           debit: 0,
           credit: amt,
           description: l.description ? l.description.trim() : (headerDescription.trim() || 'Receipt'),
@@ -172,7 +172,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
 
       const payloadLines = [
         {
-          accountId: cashBankObj.pgId,
+          accountId: targetCashBankId,
           debit: totalCreditAmt,
           credit: 0,
           description: headerDescription.trim() || 'Receipt Deposit',
@@ -216,12 +216,14 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
     setLines([
       { id: 1, accountId: '', accountName: '', description: '', amount: '' },
     ]);
-    if (cashBankAccounts.length > 0) {
-      setCashBankAccountId(cashBankAccounts[0].id);
+    const cashBankList = getCashBankAccounts();
+    if (cashBankList.length > 0) {
+      setCashBankAccountId(cashBankList[0].id);
     }
   };
 
-  const selectedCashBank = cashBankAccounts.find((c) => c.id === cashBankAccountId);
+  const cashBankList = getCashBankAccounts();
+  const selectedCashBank = cashBankList.find((c) => c.id === cashBankAccountId);
 
   return (
     <section className="page active">
@@ -288,21 +290,14 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
             </div>
             <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
               <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Cash / Bank Account (Receipt Destination)</span>
-              <select
-                className="erp-filter-select"
+              <AccountSelect
                 style={{ width: '100%' }}
                 value={cashBankAccountId}
                 onChange={(e) => setCashBankAccountId(e.target.value)}
-              >
-                {cashBankAccounts.length === 0 && (
-                  <option value="">No Cash/Bank Accounts Found</option>
-                )}
-                {cashBankAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.id} — {acc.name}
-                  </option>
-                ))}
-              </select>
+                getValidAccounts={getCashBankAccounts}
+                placeholder="-- Select Cash/Bank Destination --"
+                emptyMessage="No Cash/Bank Accounts Found"
+              />
             </div>
             <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start', gridColumn: 'span 2' }}>
               <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Description / Narration</span>
@@ -345,21 +340,16 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
                 {lines.map((line, idx) => (
                   <tr key={line.id}>
                     <td>
-                      <select
-                        className="erp-filter-select"
+                      <AccountSelect
                         style={{ width: '100%' }}
                         value={line.accountId}
                         onChange={(e) =>
                           handleLineChange(idx, 'accountId', e.target.value)
                         }
-                      >
-                        <option value="">-- Select Account --</option>
-                        {allAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.id} — {acc.name}
-                          </option>
-                        ))}
-                      </select>
+                        getValidAccounts={getReceiptDetailAccounts}
+                        placeholder="-- Select Account --"
+                        emptyMessage="No operational credit accounts available."
+                      />
                     </td>
                     <td>
                       <input

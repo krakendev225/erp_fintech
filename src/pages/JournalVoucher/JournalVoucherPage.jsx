@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react';
-import Panel from '../../components/ui/Panel';
-import Button from '../../components/ui/Button';
-import { getAllTransactionalAccounts } from '../../storage/coaStorage';
+import React, { useState, useEffect } from 'react';
+import AccountSelect from '../../components/forms/AccountSelect';
+import { useAccounts } from '../../context/AccountContext';
 import { loadVouchers, getNextVoucherNumber, syncVouchersFromPostgres } from '../../storage/voucherStorage';
 import { vouchersApi } from '../../api/vouchers';
 import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function JournalVoucherPage({ targetVoucherNo }) {
-  const [allAccounts, setAllAccounts] = useState([]);
+  const { getJournalAccounts, accounts } = useAccounts();
   const [isViewingSaved, setIsViewingSaved] = useState(false);
 
   const todayIso = new Date().toISOString().split('T')[0];
@@ -29,8 +28,6 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
         syncVouchersFromPostgres(pgVouchers);
 
         if (!isMounted) return;
-        const accountsList = getAllTransactionalAccounts();
-        setAllAccounts(accountsList);
 
         if (targetVoucherNo) {
           const allSaved = loadVouchers();
@@ -144,15 +141,15 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
           alert(`Line ${i + 1}: Account is required.`);
           return;
         }
-        const accObj = allAccounts.find((a) => a.id === l.accountId || a.code === l.accountId);
-        if (!accObj || !accObj.pgId) {
-          alert(`Line ${i + 1}: Account PostgreSQL reference missing.`);
+        const accObj = accounts.find((a) => a.id === l.accountId || a.code === l.accountId);
+        if (!accObj) {
+          alert(`Line ${i + 1}: Selected account is invalid or not found.`);
           return;
         }
         const dr = parseFloat(l.debit) || 0;
         const cr = parseFloat(l.credit) || 0;
         validLines.push({
-          accountId: accObj.pgId,
+          accountId: accObj.id,
           debit: dr,
           credit: cr,
           description: l.description ? l.description.trim() : (headerDescription.trim() || 'Journal Entry'),
@@ -304,21 +301,15 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
                 {lines.map((line, idx) => (
                   <tr key={line.id}>
                     <td>
-                      <select
-                        className="erp-filter-select"
+                      <AccountSelect
                         style={{ width: '100%' }}
                         value={line.accountId}
-                        onChange={(e) =>
-                          handleLineChange(idx, 'accountId', e.target.value)
+                        onChange={(val) =>
+                          handleLineChange(idx, 'accountId', val)
                         }
-                      >
-                        <option value="">-- Select Account --</option>
-                        {allAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.id} — {acc.name}
-                          </option>
-                        ))}
-                      </select>
+                        getValidAccounts={getJournalAccounts}
+                        placeholder="-- Select Account --"
+                      />
                     </td>
                     <td>
                       <input

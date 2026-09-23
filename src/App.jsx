@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import AppShell from './components/layout/AppShell';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { AccountProvider } from './context/AccountContext.jsx';
 import LoginPage from './pages/Auth/LoginPage.jsx';
 
 import DashboardPage from './pages/Dashboard/DashboardPage';
@@ -169,7 +170,9 @@ function MainContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <MainContent />
+      <AccountProvider>
+        <MainContent />
+      </AccountProvider>
     </AuthProvider>
   );
 }

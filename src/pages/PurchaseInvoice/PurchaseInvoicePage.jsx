@@ -1,10 +1,5 @@
-import { useState, useEffect } from 'react';
-import Panel from '../../components/ui/Panel';
-import {
-  getPurchaseAccounts,
-  getSupplierAccounts,
-  getAllTransactionalAccounts,
-} from '../../storage/coaStorage';
+import AccountSelect from '../../components/forms/AccountSelect';
+import { useAccounts } from '../../context/AccountContext';
 import { getActiveStockItems, getAllStockItems } from '../../storage/stockStorage';
 import {
   loadPurchaseInvoices,
@@ -17,13 +12,13 @@ import { invoicesApi } from '../../api/invoices';
 import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function PurchaseInvoicePage({ targetVoucherNo }) {
+  const { getPurchaseAccounts, getSupplierAccounts, accounts } = useAccounts();
+
   const [invoices, setInvoices] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD'
 
   // Lookups
-  const [purchaseAccounts, setPurchaseAccounts] = useState([]);
-  const [supplierAccounts, setSupplierAccounts] = useState([]);
   const [activeStockItems, setActiveStockItems] = useState([]);
   const [allStockMaster, setAllStockMaster] = useState([]);
 
@@ -44,19 +39,16 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
 
   const reloadLookups = () => {
     const pAccs = getPurchaseAccounts();
-    const allCOA = getAllTransactionalAccounts();
     const sAccs = getSupplierAccounts();
     const activeItems = getActiveStockItems();
     const allItems = getAllStockItems();
 
-    setPurchaseAccounts(pAccs.length > 0 ? pAccs : allCOA);
-    setSupplierAccounts(sAccs.length > 0 ? sAccs : allCOA);
     setActiveStockItems(activeItems);
     setAllStockMaster(allItems);
 
     return {
-      defaultPurchaseAcc: pAccs.length > 0 ? pAccs[0].id : (allCOA[0]?.id || ''),
-      defaultSupplierAcc: sAccs.length > 0 ? sAccs[0].id : (allCOA[0]?.id || ''),
+      defaultPurchaseAcc: pAccs.length > 0 ? pAccs[0].id : '',
+      defaultSupplierAcc: sAccs.length > 0 ? sAccs[0].id : '',
     };
   };
 
@@ -110,14 +102,16 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   }, [supplierAccountId, invoices]);
 
   const initNewInvoice = (defaultPurchAccId, defaultSuppAccId) => {
+    const pAccs = getPurchaseAccounts();
+    const sAccs = getSupplierAccounts();
     setFormMode('ADD');
     setVoucherUid(getNextVoucherUid());
     setVoucherNo(getNextPurchaseInvoiceNumber());
     setVoucherDate(todayIso);
     setDueDate(todayIso);
     setBillNo('');
-    setPurchaseAccountId(defaultPurchAccId || purchaseAccounts[0]?.id || '');
-    setSupplierAccountId(defaultSuppAccId || supplierAccounts[0]?.id || '');
+    setPurchaseAccountId(defaultPurchAccId || pAccs[0]?.id || '');
+    setSupplierAccountId(defaultSuppAccId || sAccs[0]?.id || '');
     setDescription('');
     setLines([
       {
@@ -234,15 +228,18 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
   // Action Handlers
   const handleSave = async () => {
     try {
-      const purchaseAcc = purchaseAccounts.find(
-        (a) => a.id === purchaseAccountId || a.pgId === purchaseAccountId || a.code === purchaseAccountId
+      const pAccs = getPurchaseAccounts();
+      const sAccs = getSupplierAccounts();
+
+      const purchaseAcc = pAccs.find(
+        (a) => a.id === purchaseAccountId || a.code === purchaseAccountId
       );
-      const supplierAcc = supplierAccounts.find(
-        (a) => a.id === supplierAccountId || a.pgId === supplierAccountId || a.code === supplierAccountId
+      const supplierAcc = sAccs.find(
+        (a) => a.id === supplierAccountId || a.code === supplierAccountId
       );
 
-      const purchaseAccPgId = purchaseAcc?.pgId || (purchaseAccountId && purchaseAccountId.length > 20 ? purchaseAccountId : null);
-      const supplierAccPgId = supplierAcc?.pgId || (supplierAccountId && supplierAccountId.length > 20 ? supplierAccountId : null);
+      const purchaseAccPgId = purchaseAcc?.id || (purchaseAccountId && purchaseAccountId.length > 20 ? purchaseAccountId : null);
+      const supplierAccPgId = supplierAcc?.id || (supplierAccountId && supplierAccountId.length > 20 ? supplierAccountId : null);
 
       if (!purchaseAccPgId) {
         alert('Selected Purchase Account does not have a valid PostgreSQL reference. Please select a valid account from Chart of Accounts.');
@@ -410,35 +407,27 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
 
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Purchase A/c *</span>
-                <select
-                  className="erp-filter-select"
+                <AccountSelect
                   style={{ width: '100%' }}
                   value={purchaseAccountId}
                   disabled={isReadOnly}
                   onChange={(e) => setPurchaseAccountId(e.target.value)}
-                >
-                  {purchaseAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code || acc.id} — {acc.name}
-                    </option>
-                  ))}
-                </select>
+                  getValidAccounts={getPurchaseAccounts}
+                  placeholder="-- Select Purchase A/c --"
+                  emptyMessage="No valid Purchase accounts available."
+                />
               </div>
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Supplier A/c *</span>
-                <select
-                  className="erp-filter-select"
+                <AccountSelect
                   style={{ width: '100%' }}
                   value={supplierAccountId}
                   disabled={isReadOnly}
                   onChange={(e) => setSupplierAccountId(e.target.value)}
-                >
-                  {supplierAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code || acc.id} — {acc.name}
-                    </option>
-                  ))}
-                </select>
+                  getValidAccounts={getSupplierAccounts}
+                  placeholder="-- Select Supplier A/c --"
+                  emptyMessage="No valid Supplier accounts available."
+                />
               </div>
               <div className="erp-filter-field" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span className="erp-filter-label" style={{ marginBottom: '4px' }}>Supplier Current Bal.</span>

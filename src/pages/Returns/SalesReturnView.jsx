@@ -1,11 +1,7 @@
 import { useState, useEffect } from 'react';
 import Panel from '../../components/ui/Panel';
 import { getCustomerBalance, loadSalesInvoices } from '../../storage/salesInvoiceStorage.js';
-import {
-  getSalesReturnAccounts,
-  getCustomerAccounts,
-  getAllTransactionalAccounts,
-} from '../../storage/coaStorage.js';
+import { useAccounts } from '../../context/AccountContext';
 import {
   loadSalesReturns,
   syncSalesReturnsFromPostgres,
@@ -17,6 +13,7 @@ import {
 import { returnsApi } from '../../api/returns.js';
 
 export default function SalesReturnView({ targetVoucherNo }) {
+  const { getSalesReturnAccounts, getCustomerAccounts, accounts } = useAccounts();
   const [returns, setReturns] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [formMode, setFormMode] = useState('ADD'); // 'VIEW', 'ADD'
@@ -245,17 +242,16 @@ export default function SalesReturnView({ targetVoucherNo }) {
       }
 
       const srAccs = getSalesReturnAccounts();
-      const allCOA = getAllTransactionalAccounts();
-      const targetSrAcc = srAccs.find((a) => a.pgId) || allCOA.find((a) => a.code === '4110002' && a.pgId) || allCOA.find((a) => a.pgId);
-      const srAccPgId = targetSrAcc?.pgId;
+      const targetSrAcc = srAccs[0] || accounts.find((a) => a.code === '4110002') || accounts[0];
+      const srAccPgId = targetSrAcc?.id;
 
       if (!srAccPgId) {
         throw new Error('Sales Return Account PostgreSQL reference not found. Please create a Sales Return account in Chart of Accounts.');
       }
 
       const custAccs = getCustomerAccounts();
-      const targetCustAcc = custAccs.find((a) => a.id === origInvoice.customerAccountId || a.pgId === origInvoice.customerAccountId || a.code === origInvoice.customerAccountId) || allCOA.find((a) => a.id === origInvoice.customerAccountId || a.pgId === origInvoice.customerAccountId);
-      const custAccPgId = targetCustAcc?.pgId || (origInvoice.customerAccountId && origInvoice.customerAccountId.length > 20 ? origInvoice.customerAccountId : null);
+      const targetCustAcc = custAccs.find((a) => a.id === origInvoice.customerAccountId || a.code === origInvoice.customerAccountId) || accounts.find((a) => a.id === origInvoice.customerAccountId);
+      const custAccPgId = targetCustAcc?.id || (origInvoice.customerAccountId && origInvoice.customerAccountId.length > 20 ? origInvoice.customerAccountId : null);
 
       if (!custAccPgId) {
         throw new Error('Customer Account PostgreSQL reference not found. Please select a valid customer in Chart of Accounts.');
