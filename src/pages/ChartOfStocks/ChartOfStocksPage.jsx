@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search,
   RotateCcw,
+  Plus,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   loadStockCategories,
@@ -50,6 +53,15 @@ export default function ChartOfStocksPage({ onNavigate }) {
     reorderLevel: 5,
     isActive: true,
   });
+
+  // Modal States for Category & Subcategory Creation
+  const [showAddCatModal, setShowAddCatModal] = useState(false);
+  const [catNameInput, setCatNameInput] = useState('');
+  const [catModalError, setCatModalError] = useState('');
+
+  const [showAddSubCatModal, setShowAddSubCatModal] = useState(false);
+  const [subCatNameInput, setSubCatNameInput] = useState('');
+  const [subCatModalError, setSubCatModalError] = useState('');
 
   // Reload all data from PostgreSQL API
   const reloadData = useCallback(async () => {
@@ -206,7 +218,79 @@ export default function ChartOfStocksPage({ onNavigate }) {
     setFormMode('VIEW');
   };
 
-  // Form Actions
+  // Category & Subcategory Handlers
+  const handleSaveCategory = async (e) => {
+    e?.preventDefault();
+    setCatModalError('');
+    if (!catNameInput || !catNameInput.trim()) {
+      setCatModalError('Category name is required.');
+      return;
+    }
+    try {
+      const newCat = await stockApi.createStockCategory({ name: catNameInput.trim() });
+      setShowAddCatModal(false);
+      setCatNameInput('');
+      await reloadData();
+      if (newCat && newCat.id) {
+        setSelectedCategoryId(newCat.id);
+      }
+    } catch (err) {
+      setCatModalError(err.message || 'Failed to create category');
+    }
+  };
+
+  const handleDeleteCategory = async (cat, e) => {
+    e?.stopPropagation();
+    if (window.confirm(`Are you sure you want to delete category "${cat.name}"?`)) {
+      try {
+        await stockApi.deleteStockCategory(cat.id);
+        await reloadData();
+      } catch (err) {
+        alert(`Deletion Failed: ${err.message}`);
+      }
+    }
+  };
+
+  const handleSaveSubCategory = async (e) => {
+    e?.preventDefault();
+    setSubCatModalError('');
+    if (!selectedCategoryId) {
+      setSubCatModalError('Select a category first.');
+      return;
+    }
+    if (!subCatNameInput || !subCatNameInput.trim()) {
+      setSubCatModalError('Subcategory name is required.');
+      return;
+    }
+    try {
+      const newSub = await stockApi.createStockSubCategory({
+        categoryId: selectedCategoryId,
+        name: subCatNameInput.trim(),
+      });
+      setShowAddSubCatModal(false);
+      setSubCatNameInput('');
+      await reloadData();
+      if (newSub && newSub.id) {
+        setSelectedSubCategoryId(newSub.id);
+      }
+    } catch (err) {
+      setSubCatModalError(err.message || 'Failed to create subcategory');
+    }
+  };
+
+  const handleDeleteSubCategory = async (sub, e) => {
+    e?.stopPropagation();
+    if (window.confirm(`Are you sure you want to delete subcategory "${sub.name}"?`)) {
+      try {
+        await stockApi.deleteStockSubCategory(sub.id);
+        await reloadData();
+      } catch (err) {
+        alert(`Deletion Failed: ${err.message}`);
+      }
+    }
+  };
+
+  // Form Actions for Item
   const handleStartAdd = () => {
     const nextCode = getNextItemCode();
     setFormData({
@@ -336,6 +420,8 @@ export default function ChartOfStocksPage({ onNavigate }) {
     }
   };
 
+  const selectedCatObj = categories.find((c) => c.id === selectedCategoryId);
+
   return (
     <section className="page active" style={{ padding: '16px' }}>
       {/* Header Toolbar */}
@@ -356,22 +442,34 @@ export default function ChartOfStocksPage({ onNavigate }) {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
+          <button className="erp-btn-secondary" onClick={reloadData} title="Refresh Stock Data">
+            <RotateCcw size={14} /> Refresh
+          </button>
         </div>
       </div>
 
-      {/* TOP SECTION: 3 TABLES SIDE-BY-SIDE */}
+      {/* TOP SECTION: 3 TABLES SIDE-BY-SIDE WITH CATEGORY/SUBCATEGORY ADD BUTTONS */}
       <div className="stock-grid-top">
         {/* Column 1: 1. CATEGORY */}
         <div className="stock-table-card">
-          <div className="stock-table-title">
+          <div className="stock-table-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>1. CATEGORY</span>
+            <button
+              className="erp-btn-secondary"
+              style={{ padding: '2px 8px', fontSize: '11px', height: '22px' }}
+              onClick={() => { setCatNameInput(''); setCatModalError(''); setShowAddCatModal(true); }}
+              title="Add New Category"
+            >
+              <Plus size={11} /> Add
+            </button>
           </div>
           <div className="stock-table-container">
             <table className="erp-table compact">
               <thead>
                 <tr>
-                  <th style={{ width: '30%' }}>Code</th>
-                  <th style={{ width: '70%' }}>Category Name</th>
+                  <th style={{ width: '25%' }}>Code</th>
+                  <th style={{ width: '60%' }}>Category Name</th>
+                  <th style={{ width: '15%', textAlign: 'center' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -384,6 +482,16 @@ export default function ChartOfStocksPage({ onNavigate }) {
                   >
                     <td style={{ fontWeight: '600' }}>{cat.code || cat.id}</td>
                     <td>{cat.name}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <button
+                        className="erp-btn-secondary"
+                        onClick={(e) => handleDeleteCategory(cat, e)}
+                        title="Delete Category"
+                        style={{ padding: '1px 5px', fontSize: '10px', color: '#EF4444' }}
+                      >
+                        ✕
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -393,15 +501,25 @@ export default function ChartOfStocksPage({ onNavigate }) {
 
         {/* Column 2: 2. SUB CATEGORY */}
         <div className="stock-table-card">
-          <div className="stock-table-title">
+          <div className="stock-table-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>2. SUB CATEGORY</span>
+            <button
+              className="erp-btn-secondary"
+              style={{ padding: '2px 8px', fontSize: '11px', height: '22px' }}
+              onClick={() => { setSubCatNameInput(''); setSubCatModalError(''); setShowAddSubCatModal(true); }}
+              disabled={!selectedCategoryId}
+              title="Add New Sub Category"
+            >
+              <Plus size={11} /> Add
+            </button>
           </div>
           <div className="stock-table-container">
             <table className="erp-table compact">
               <thead>
                 <tr>
-                  <th style={{ width: '30%' }}>Code</th>
-                  <th style={{ width: '70%' }}>Sub Category Name</th>
+                  <th style={{ width: '25%' }}>Code</th>
+                  <th style={{ width: '60%' }}>Sub Category Name</th>
+                  <th style={{ width: '15%', textAlign: 'center' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -414,6 +532,16 @@ export default function ChartOfStocksPage({ onNavigate }) {
                   >
                     <td style={{ fontWeight: '600' }}>{sub.code || sub.id}</td>
                     <td>{sub.name}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <button
+                        className="erp-btn-secondary"
+                        onClick={(e) => handleDeleteSubCategory(sub, e)}
+                        title="Delete Sub Category"
+                        style={{ padding: '1px 5px', fontSize: '10px', color: '#EF4444' }}
+                      >
+                        ✕
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -652,6 +780,100 @@ export default function ChartOfStocksPage({ onNavigate }) {
           </button>
         </div>
       </div>
+
+      {/* MODAL: ADD CATEGORY */}
+      {showAddCatModal && (
+        <div className="stock-modal-backdrop">
+          <div className="stock-modal-card" style={{ padding: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>Add New Stock Category</h3>
+              <button
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px' }}
+                onClick={() => setShowAddCatModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+            {catModalError && (
+              <div style={{ color: '#EF4444', fontSize: '12px', marginBottom: '10px' }}>{catModalError}</div>
+            )}
+            <form onSubmit={handleSaveCategory}>
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Category Name *</label>
+                <input
+                  type="text"
+                  className="erp-filter-input"
+                  style={{ width: '100%' }}
+                  placeholder="e.g. ELECTRONICS, FURNITURE"
+                  value={catNameInput}
+                  onChange={(e) => setCatNameInput(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <button type="button" className="erp-btn-secondary" onClick={() => setShowAddCatModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="erp-btn-primary">
+                  Save Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ADD SUB CATEGORY */}
+      {showAddSubCatModal && (
+        <div className="stock-modal-backdrop">
+          <div className="stock-modal-card" style={{ padding: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>Add New Sub Category</h3>
+              <button
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px' }}
+                onClick={() => setShowAddSubCatModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+            {subCatModalError && (
+              <div style={{ color: '#EF4444', fontSize: '12px', marginBottom: '10px' }}>{subCatModalError}</div>
+            )}
+            <form onSubmit={handleSaveSubCategory}>
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Parent Category</label>
+                <input
+                  type="text"
+                  className="erp-filter-readonly"
+                  style={{ width: '100%' }}
+                  readOnly
+                  value={selectedCatObj?.name || 'No category selected'}
+                />
+              </div>
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Sub Category Name *</label>
+                <input
+                  type="text"
+                  className="erp-filter-input"
+                  style={{ width: '100%' }}
+                  placeholder="e.g. LED TV, SMART TV"
+                  value={subCatNameInput}
+                  onChange={(e) => setSubCatNameInput(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <button type="button" className="erp-btn-secondary" onClick={() => setShowAddSubCatModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="erp-btn-primary">
+                  Save Sub Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
