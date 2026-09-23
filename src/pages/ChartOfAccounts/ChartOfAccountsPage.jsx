@@ -454,7 +454,11 @@ export default function ChartOfAccountsPage({ onNavigate }) {
           selectedControlId,
           coaData.transactionalAccounts
         )
-      : selectedTxnId || selectedControlId || '---';
+      : currentTxn
+      ? (currentTxn.code || currentTxn.id)
+      : currentControl
+      ? (currentControl.code || currentControl.id)
+      : '---';
 
   return (
     <section className="page active">
@@ -627,9 +631,9 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                       selectedTxnId === txn.id ? 'active' : ''
                     }`}
                     onClick={() => handleSelectTxn(txn)}
-                    title={`${txn.id} - ${txn.name}`}
+                    title={`${txn.code || txn.id} - ${txn.name}`}
                   >
-                    <span className="coa-item-code">{txn.id}</span>
+                    <span className="coa-item-code">{txn.code || txn.id}</span>
                     <span className="coa-item-title">{txn.name}</span>
                   </div>
                 ))

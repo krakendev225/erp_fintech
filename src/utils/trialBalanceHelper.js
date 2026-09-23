@@ -118,9 +118,9 @@ export function getLevel4TrialBalance(coaData, ledgerEntries = [], fromDate = ''
       };
 
       rows.push({
-        controlId: ctrl.id,
+        controlId: ctrl.code || ctrl.id,
         controlName: ctrl.name,
-        accountId: child.id,
+        accountId: child.code || child.id,
         accountTitle: child.name,
         debit: bal.debit,
         credit: bal.credit,
@@ -137,7 +137,7 @@ export function getLevel4TrialBalance(coaData, ledgerEntries = [], fromDate = ''
       rows.push({
         controlId: bal.controlAccountId || '—',
         controlName: bal.controlAccountName || 'Other',
-        accountId: bal.accountId,
+        accountId: bal.accountCode || bal.accountId,
         accountTitle: bal.accountName,
         debit: bal.debit,
         credit: bal.credit,

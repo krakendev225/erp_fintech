@@ -279,7 +279,7 @@ export default function GeneralLedgerPage({
             >
               {allAccounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
-                  {acc.id} — {acc.name}
+                  {acc.code || acc.id} — {acc.name}
                 </option>
               ))}
               <option value="ALL">ALL ACCOUNTS (All Postings Overview)</option>
@@ -294,7 +294,7 @@ export default function GeneralLedgerPage({
           </div>
           {isSpecificAccount && appliedAccountObj && (
             <div style={{ fontWeight: '600', color: 'var(--text-heading)' }}>
-              Displaying Ledger for: <b>{appliedAccountObj.id} — {appliedAccountObj.name}</b>
+              Displaying Ledger for: <b>{appliedAccountObj.code || appliedAccountObj.id} — {appliedAccountObj.name}</b>
             </div>
           )}
         </div>
