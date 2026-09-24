@@ -45,7 +45,7 @@ export default function Sidebar({
               e.target.onerror = null;
               e.target.src = '/assets/logo-icon.png.png';
             }}
-            style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+            style={{ width: '28px', height: '28px', objectFit: 'contain' }}
           />
         </div>
         <div className="brand-info">

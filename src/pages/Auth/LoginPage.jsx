@@ -52,18 +52,8 @@ export default function LoginPage() {
           backgroundImage: 'url(/assets/login-bg.png), url(/assets/login-bg.jpg.png)',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
-          filter: 'blur(12px) brightness(0.92)',
+          filter: 'blur(12px) brightness(0.95)',
           zIndex: 0,
-        }}
-      />
-
-      {/* Semi-transparent Overlay */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundColor: 'rgba(245, 243, 240, 0.35)',
-          zIndex: 1,
         }}
       />
 
@@ -73,16 +63,16 @@ export default function LoginPage() {
           position: 'relative',
           zIndex: 2,
           width: '100%',
-          maxWidth: '400px',
+          maxWidth: '420px',
           backgroundColor: '#FFFFFF',
-          borderRadius: '12px',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
-          padding: '32px 28px',
+          borderRadius: '14px',
+          boxShadow: '0 12px 40px rgba(0,0,0,0.25)',
+          padding: '36px 32px',
           border: '1px solid #E5DFD9',
         }}
       >
         {/* Logo / Header */}
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
           <img
             src="/assets/logo-full.png"
             alt="PEHNAWA ERP"
@@ -90,11 +80,8 @@ export default function LoginPage() {
               e.target.onerror = null;
               e.target.src = '/assets/logo-full.png.png';
             }}
-            style={{ maxHeight: '56px', maxWidth: '100%', objectFit: 'contain', marginBottom: '8px' }}
+            style={{ maxHeight: '96px', maxWidth: '100%', objectFit: 'contain' }}
           />
-          <div style={{ fontSize: '13px', color: '#665F5B', fontWeight: '500' }}>
-            Production Hardened Financial Suite
-          </div>
         </div>
 
         {/* Error Alert */}
