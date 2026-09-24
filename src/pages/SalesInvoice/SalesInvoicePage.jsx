@@ -15,7 +15,7 @@ import { invoicesApi } from '../../api/invoices';
 import { loadDraft, saveDraft, clearDraft } from '../../storage/draftStorage.js';
 
 export default function SalesInvoicePage({ targetVoucherNo }) {
-  const { getSalesAccounts, getCustomerAccounts } = useAccounts();
+  const { getSalesAccounts, getCustomerAccounts, accounts } = useAccounts();
 
   const [invoices, setInvoices] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
