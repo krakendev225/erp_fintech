@@ -14,7 +14,7 @@ export default function AccountSelect({
   name,
   ...props
 }) {
-  const { loading, error, refetchAccounts, transactionalAccounts } = useAccounts();
+  const { loading, error, refetchAccounts, transactionalAccounts, accounts: rawAccounts } = useAccounts();
 
   let validAccounts = [];
   if (Array.isArray(customAccounts)) {
@@ -24,6 +24,23 @@ export default function AccountSelect({
   } else {
     validAccounts = transactionalAccounts;
   }
+
+  // Resolve selected value matching by either ID or code
+  const matchedValid = validAccounts.find((a) => a.id === value || a.code === value);
+
+  // Fallback: if value is set but missing from validAccounts, find in transactional/raw accounts so existing vouchers display properly
+  let displayAccounts = [...validAccounts];
+  if (value && !matchedValid) {
+    const allKnown = transactionalAccounts || rawAccounts || [];
+    const fallbackMatch = allKnown.find((a) => a.id === value || a.code === value);
+    if (fallbackMatch && !displayAccounts.some((a) => a.id === fallbackMatch.id)) {
+      displayAccounts.push(fallbackMatch);
+    }
+  }
+
+  const selectedValue = matchedValid
+    ? matchedValid.id
+    : (displayAccounts.find((a) => a.id === value || a.code === value)?.id || value || '');
 
   // Derive explicit loading message so it never displays emptyMessage when loading is true
   let derivedLoadingMessage = loadingMessage;
@@ -66,7 +83,7 @@ export default function AccountSelect({
     );
   }
 
-  if (!validAccounts || validAccounts.length === 0) {
+  if (!displayAccounts || displayAccounts.length === 0) {
     return (
       <select
         className={className}
@@ -87,13 +104,13 @@ export default function AccountSelect({
       className={className}
       style={style}
       disabled={disabled}
-      value={value || ''}
+      value={selectedValue}
       onChange={onChange}
       name={name}
       {...props}
     >
       {placeholder && <option value="">{placeholder}</option>}
-      {validAccounts.map((acc) => (
+      {displayAccounts.map((acc) => (
         <option key={acc.id} value={acc.id}>
           {acc.code} — {acc.name}
         </option>
@@ -101,3 +118,4 @@ export default function AccountSelect({
     </select>
   );
 }
+

@@ -45,9 +45,13 @@ export function AccountProvider({ children }) {
     fetchAccounts();
   }, [authLoading, isAuthenticated, fetchAccounts]);
 
-  // Filter only active transactional accounts
+  // Filter only active transactional accounts (with fallback to COA storage if API accounts list is empty)
   const transactionalAccounts = useMemo(() => {
-    return accounts.filter((acc) => acc.level === 'TRANSACTIONAL' && acc.isActive !== false);
+    if (accounts.length > 0) {
+      return accounts.filter((acc) => acc.level === 'TRANSACTIONAL' && acc.isActive !== false);
+    }
+    const coa = loadCOAData();
+    return (coa.transactionalAccounts || []).filter((acc) => acc.isActive !== false);
   }, [accounts]);
 
   // Contextual Selectors based on authoritative backend rules
