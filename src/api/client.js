@@ -12,7 +12,7 @@ export class ApiError extends Error {
 // In-memory Access JWT storage
 let memoryAccessToken = null;
 let unauthenticatedListener = null;
-let isRefreshing = false;
+let refreshPromise = null;
 
 export function setAccessToken(token) {
   memoryAccessToken = token;
@@ -27,24 +27,33 @@ export function setOnUnauthenticated(listener) {
 }
 
 async function refreshAccessToken() {
-  const refreshUrl = `${API_BASE_URL}/auth/refresh`;
-  const res = await fetch(refreshUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-  });
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const refreshUrl = `${API_BASE_URL}/auth/refresh`;
+        const res = await fetch(refreshUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+        });
 
-  if (!res.ok) {
-    throw new Error('Refresh failed');
+        if (!res.ok) {
+          throw new Error('Refresh failed');
+        }
+
+        const data = await res.json();
+        if (!data || !data.success || !data.data || !data.data.accessToken) {
+          throw new Error('Invalid refresh response');
+        }
+
+        setAccessToken(data.data.accessToken);
+        return data.data.accessToken;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
   }
-
-  const data = await res.json();
-  if (!data || !data.success || !data.data || !data.data.accessToken) {
-    throw new Error('Invalid refresh response');
-  }
-
-  setAccessToken(data.data.accessToken);
-  return data.data.accessToken;
+  return refreshPromise;
 }
 
 async function request(path, options = {}) {
@@ -89,25 +98,20 @@ async function request(path, options = {}) {
     let response = await fetch(url, config);
     clearTimeout(timeoutId);
 
-    // 401 Interceptor with single-retry protection & infinite loop prevention
+    // 401 Interceptor with single-retry protection & shared refresh promise for concurrent requests
     const isAuthPath = path.includes('/auth/login') || path.includes('/auth/refresh');
     if (response.status === 401 && !options._retry && !isAuthPath) {
       options._retry = true;
-      if (!isRefreshing) {
-        isRefreshing = true;
-        try {
-          const newToken = await refreshAccessToken();
-          isRefreshing = false;
-          config.headers['Authorization'] = `Bearer ${newToken}`;
-          response = await fetch(url, config);
-        } catch (refreshErr) {
-          isRefreshing = false;
-          setAccessToken(null);
-          if (unauthenticatedListener) {
-            unauthenticatedListener();
-          }
-          throw new ApiError('Session expired. Please log in again.', 401);
+      try {
+        const newToken = await refreshAccessToken();
+        config.headers['Authorization'] = `Bearer ${newToken}`;
+        response = await fetch(url, config);
+      } catch (refreshErr) {
+        setAccessToken(null);
+        if (unauthenticatedListener) {
+          unauthenticatedListener();
         }
+        throw new ApiError('Session expired. Please log in again.', 401);
       }
     }
 

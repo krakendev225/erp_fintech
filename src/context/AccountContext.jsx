@@ -1,10 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { accountsApi } from '../api/accounts';
 import { transformPostgresAccountsToCOATree, saveCOAData } from '../storage/coaStorage';
+import { useAuth } from './AuthContext';
 
 const AccountContext = createContext(null);
 
 export function AccountProvider({ children }) {
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -29,8 +31,19 @@ export function AccountProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    if (!isAuthenticated) {
+      setAccounts([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
     fetchAccounts();
-  }, [fetchAccounts]);
+  }, [authLoading, isAuthenticated, fetchAccounts]);
 
   // Filter only active transactional accounts
   const transactionalAccounts = useMemo(() => {
