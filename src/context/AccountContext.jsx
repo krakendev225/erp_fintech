@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { accountsApi } from '../api/accounts';
-import { transformPostgresAccountsToCOATree, saveCOAData } from '../storage/coaStorage';
+import { transformPostgresAccountsToCOATree, saveCOAData, loadCOAData } from '../storage/coaStorage';
 import { useAuth } from './AuthContext';
 
 const AccountContext = createContext(null);
