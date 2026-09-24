@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { Save, X, Trash2, Download, Upload } from 'lucide-react';
 import {
   clearAllOrganizationData,
   exportAllData,
@@ -108,8 +109,8 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
             borderBottom: '1px solid var(--border-sidebar)',
           }}
         >
-          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', letterSpacing: '0.01em' }}>
-            💾 Backup, Restore & Organization Setup
+          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', letterSpacing: '0.01em', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Save size={16} /> Backup, Restore & Organization Setup
           </h3>
           <button
             onClick={onClose}
@@ -122,7 +123,7 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
               fontWeight: 'bold',
             }}
           >
-            ✕
+            <X size={18} />
           </button>
         </div>
 
@@ -153,7 +154,7 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
             }}
           >
             <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--text-heading)', marginBottom: '4px' }}>
-              🧹 Clear All Seeded Data (New Organization Setup)
+              Clear All Seeded Data (New Organization Setup)
             </div>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 10px 0', lineHeight: '1.4' }}>
               Deletes all sample vouchers, sales/purchase invoices, inventory items, and mock accounts, leaving standard COA heads ready for your business.
@@ -167,9 +168,12 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
                 fontWeight: '600',
                 padding: '6px 12px',
                 fontSize: '11.5px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
               }}
             >
-              🗑️ Delete All Seed Data & Reset Clean
+              <Trash2 size={13} /> Delete All Seed Data & Reset Clean
             </button>
           </div>
 
@@ -183,7 +187,7 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
             }}
           >
             <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--text-heading)', marginBottom: '4px' }}>
-              📦 Export & Restore Backups
+              Export & Restore Backups
             </div>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 10px 0', lineHeight: '1.4' }}>
               Save a local snapshot of all accounting, stock, and voucher data, or restore from a previous JSON backup file.
@@ -198,9 +202,12 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
                   fontWeight: '600',
                   padding: '6px 12px',
                   fontSize: '11.5px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
                 }}
               >
-                ⬇️ Download Backup (.json)
+                <Download size={13} /> Download Backup (.json)
               </button>
               <button
                 className="btn btn-sm light"
@@ -209,9 +216,12 @@ export default function BackupModal({ isOpen, onClose, onDataReset }) {
                   fontWeight: '600',
                   padding: '6px 12px',
                   fontSize: '11.5px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
                 }}
               >
-                ⬆️ Restore from Backup
+                <Upload size={13} /> Restore from Backup
               </button>
               <input
                 type="file"

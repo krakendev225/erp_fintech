@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { UserPlus, LogOut } from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 
 export default function UserRightsPage({ onNavigate }) {
@@ -18,11 +19,11 @@ export default function UserRightsPage({ onNavigate }) {
           </div>
           <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
             <button className="erp-btn-primary" onClick={() => alert('New User feature')}>
-              👤 Add User
+              <UserPlus size={14} /> Add User
             </button>
             {onNavigate && (
               <button className="erp-btn-secondary" onClick={() => onNavigate('main')}>
-                🚪 Exit
+                <LogOut size={14} /> Exit
               </button>
             )}
           </div>

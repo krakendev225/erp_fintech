@@ -3,6 +3,7 @@ import Panel from '../../components/ui/Panel';
 import AccountSelect from '../../components/forms/AccountSelect';
 import { useAccounts } from '../../context/AccountContext';
 import { getActiveStockItems, getAllStockItems } from '../../storage/stockStorage';
+import { Plus, Save, RotateCcw, Search, Printer, SkipBack, ChevronLeft, ChevronRight, SkipForward, X } from 'lucide-react';
 import {
   loadPurchaseInvoices,
   syncPurchaseInvoicesFromPostgres,
@@ -542,13 +543,13 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
                         {!isReadOnly && (
                           <td style={{ textAlign: 'center' }}>
                             <button
-                              className="erp-btn-secondary"
+                              className="erp-btn-secondary danger"
                               onClick={() => handleRemoveLine(idx)}
                               disabled={lines.length <= 1}
                               title="Delete line"
-                              style={{ padding: '4px 8px', color: '#EF4444' }}
+                              style={{ padding: '4px 8px' }}
                             >
-                              ✕
+                              <X size={13} />
                             </button>
                           </td>
                         )}
@@ -561,7 +562,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               {!isReadOnly && (
                 <div style={{ marginTop: '12px' }}>
                   <button className="erp-btn-secondary" onClick={handleAddLine}>
-                    ➕ Add Item
+                    <Plus size={14} /> Add Item
                   </button>
                 </div>
               )}
@@ -577,7 +578,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               </div>
               <div className="erp-summary-pill">
                 <span className="label">Total Amount:</span>
-                <span className="value" style={{ color: '#C27A4E' }}>
+                <span className="value" style={{ color: '#A9653F' }}>
                   Rs. {totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
@@ -592,15 +593,15 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               onClick={() => initNewInvoice()}
               disabled={formMode === 'ADD'}
             >
-              📄 Add
+              <Plus size={14} /> Add
             </button>
             <button
               className="erp-btn-primary"
-              style={{ width: '100%', justifyContent: 'center', background: '#A96841' }}
+              style={{ width: '100%', justifyContent: 'center' }}
               onClick={handleSave}
               disabled={isReadOnly}
             >
-              💾 Save
+              <Save size={14} /> Save
             </button>
             <button
               className="erp-btn-secondary"
@@ -608,21 +609,21 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               onClick={handleCancel}
               disabled={isReadOnly && formMode !== 'ADD'}
             >
-              ↩ Cancel
+              <RotateCcw size={14} /> Cancel
             </button>
             <button
               className="erp-btn-secondary"
               style={{ width: '100%', justifyContent: 'center' }}
               onClick={handleFind}
             >
-              🔍 Find
+              <Search size={14} /> Find
             </button>
             <button
               className="erp-btn-secondary"
               style={{ width: '100%', justifyContent: 'center' }}
               onClick={() => window.print()}
             >
-              🖨️ Print
+              <Printer size={14} /> Print
             </button>
 
             <div style={{ margin: '8px 0', borderTop: '1px solid #E7E3DC' }}></div>
@@ -633,7 +634,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               onClick={handleFirst}
               disabled={invoices.length === 0 || currentIndex === 0}
             >
-              ⏮ First
+              <SkipBack size={14} /> First
             </button>
             <button
               className="erp-btn-secondary"
@@ -641,7 +642,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               onClick={handlePrevious}
               disabled={invoices.length === 0 || currentIndex <= 0}
             >
-              ◀ Prev
+              <ChevronLeft size={14} /> Prev
             </button>
             <button
               className="erp-btn-secondary"
@@ -649,7 +650,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               onClick={handleNext}
               disabled={invoices.length === 0 || currentIndex >= invoices.length - 1}
             >
-              Next ▶
+              Next <ChevronRight size={14} />
             </button>
             <button
               className="erp-btn-secondary"
@@ -657,7 +658,7 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
               onClick={handleLast}
               disabled={invoices.length === 0 || currentIndex === invoices.length - 1}
             >
-              Last ⏭
+              Last <SkipForward size={14} />
             </button>
           </div>
         </div>

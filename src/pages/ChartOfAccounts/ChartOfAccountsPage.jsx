@@ -2,6 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search,
   RotateCcw,
+  Plus,
+  Save,
+  X,
+  LogOut,
+  Trash2,
+  Edit,
+  Printer,
 } from 'lucide-react';
 import {
   loadCOAData,
@@ -507,7 +514,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                     onClick={() => handleSelectTxn(txn)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{txn.code || txn.id}</td>
+                    <td style={{ fontWeight: '600', color: '#A9653F' }}>{txn.code || txn.id}</td>
                     <td>{txn.name}</td>
                   </tr>
                 ))}
@@ -575,7 +582,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleAddControlClick}
                 disabled={controlFormMode === 'ADD'}
               >
-                ➕ Add
+                <Plus size={14} /> Add
               </button>
               <button
                 type="button"
@@ -583,7 +590,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleSaveControl}
                 disabled={controlFormMode === 'VIEW'}
               >
-                💾 Save
+                <Save size={14} /> Save
               </button>
               <button
                 type="button"
@@ -591,14 +598,14 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleCancelControl}
                 disabled={controlFormMode === 'VIEW'}
               >
-                ✕ Cancel
+                <X size={14} /> Cancel
               </button>
               <button
                 type="button"
                 className="erp-btn-secondary"
                 onClick={handleExit}
               >
-                🚪 Exit
+                <LogOut size={14} /> Exit
               </button>
             </div>
 
@@ -610,7 +617,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleDeleteControl}
                 disabled={!selectedControlId || controlFormMode !== 'VIEW'}
               >
-                🗑️ Delete
+                <Trash2 size={14} /> Delete
               </button>
               <button
                 type="button"
@@ -618,14 +625,14 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={() => setControlFormMode('EDIT')}
                 disabled={!selectedControlId || controlFormMode !== 'VIEW'}
               >
-                ✏️ Edit
+                <Edit size={14} /> Edit
               </button>
               <button
                 type="button"
                 className="erp-btn-secondary"
                 onClick={fetchAccounts}
               >
-                🔄 Refresh
+                <RotateCcw size={14} /> Refresh
               </button>
             </div>
           </div>
@@ -695,7 +702,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleAddTxnClick}
                 disabled={txnFormMode === 'ADD'}
               >
-                ➕ Add
+                <Plus size={14} /> Add
               </button>
               <button
                 type="button"
@@ -703,7 +710,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleSaveTxn}
                 disabled={txnFormMode === 'VIEW'}
               >
-                💾 Save
+                <Save size={14} /> Save
               </button>
               <button
                 type="button"
@@ -711,21 +718,21 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleCancelTxn}
                 disabled={txnFormMode === 'VIEW'}
               >
-                ✕ Cancel
+                <X size={14} /> Cancel
               </button>
               <button
                 type="button"
                 className="erp-btn-secondary"
                 onClick={() => window.print()}
               >
-                🖨️ Print
+                <Printer size={14} /> Print
               </button>
               <button
                 type="button"
                 className="erp-btn-secondary"
                 onClick={handleExit}
               >
-                🚪 Exit
+                <LogOut size={14} /> Exit
               </button>
             </div>
 
@@ -737,7 +744,7 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={handleDeleteTxn}
                 disabled={!selectedTxnId || txnFormMode !== 'VIEW'}
               >
-                🗑️ Delete
+                <Trash2 size={14} /> Delete
               </button>
               <button
                 type="button"
@@ -745,14 +752,14 @@ export default function ChartOfAccountsPage({ onNavigate }) {
                 onClick={() => setTxnFormMode('EDIT')}
                 disabled={!selectedTxnId || txnFormMode !== 'VIEW'}
               >
-                ✏️ Edit
+                <Edit size={14} /> Edit
               </button>
               <button
                 type="button"
                 className="erp-btn-secondary"
                 onClick={fetchAccounts}
               >
-                🔄 Refresh
+                <RotateCcw size={14} /> Refresh
               </button>
             </div>
           </div>

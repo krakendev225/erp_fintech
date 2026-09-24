@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Plus, Save, Printer, X, BookOpen } from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 import AccountSelect from '../../components/forms/AccountSelect';
 import { useAccounts } from '../../context/AccountContext';
@@ -202,13 +203,15 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
       <Panel title="Journal Voucher (JV)">
         {isViewingSaved && (
           <div className="erp-tip-banner" style={{ background: '#FAF2EC', borderColor: '#E7D5C7', color: '#A96841', marginBottom: '14px' }}>
-            <div>📖 Loaded Saved Journal Voucher: <strong>{voucherNoPreview}</strong></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <BookOpen size={14} /> Loaded Saved Journal Voucher: <strong>{voucherNoPreview}</strong>
+            </div>
             <button
               className="erp-btn-secondary"
               onClick={handleClear}
               style={{ fontSize: '11px', padding: '4px 10px' }}
             >
-              ➕ Create New Journal Voucher
+              <Plus size={13} /> Create New Journal Voucher
             </button>
           </div>
         )}
@@ -374,7 +377,7 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
                         title="Delete line"
                         style={{ padding: '4px 8px', color: '#EF4444' }}
                       >
-                        ✕
+                        <X size={14} />
                       </button>
                     </td>
                   </tr>
@@ -385,7 +388,7 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
 
           <div style={{ marginTop: '12px' }}>
             <button className="erp-btn-secondary" onClick={handleAddLine}>
-              ➕ Add Row
+              <Plus size={14} /> Add Row
             </button>
           </div>
         </div>
@@ -405,8 +408,8 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
               }}
             >
               {isBalanced
-                ? '✓ Balanced Entry'
-                : `⚠ Unbalanced (Difference: Rs. ${difference.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`}
+                ? 'Balanced Entry'
+                : `Unbalanced (Difference: Rs. ${difference.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`}
             </div>
           </div>
           <div style={{ display: 'flex', gap: '16px' }}>
@@ -433,7 +436,7 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
             disabled={!isBalanced}
             style={{ opacity: isBalanced ? 1 : 0.5, cursor: isBalanced ? 'pointer' : 'not-allowed' }}
           >
-            💾 Save Journal Voucher
+            <Save size={14} /> Save Journal Voucher
           </button>
           <button className="erp-btn-secondary" onClick={handleClear}>
             Clear Form
@@ -442,7 +445,7 @@ export default function JournalVoucherPage({ targetVoucherNo }) {
             className="erp-btn-secondary"
             onClick={() => alert(`Print journal voucher ${voucherNoPreview}...`)}
           >
-            🖨️ Print
+            <Printer size={14} /> Print
           </button>
         </div>
       </Panel>

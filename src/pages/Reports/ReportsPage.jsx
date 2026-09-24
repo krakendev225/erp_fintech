@@ -1,15 +1,25 @@
 import Panel from '../../components/ui/Panel';
+import {
+  ShoppingBag,
+  ShoppingCart,
+  BarChart2,
+  Package,
+  BookOpen,
+  Scale,
+  TrendingUp,
+  Building2,
+} from 'lucide-react';
 
 export default function ReportsPage({ onNavigate }) {
   const reports = [
-    { id: 'sales_report', title: 'Sales Report', subtitle: 'Itemwise & customer sales analytics', icon: '🛍️' },
-    { id: 'purchase_report', title: 'Purchase Report', subtitle: 'Supplier procurement & itemwise purchases', icon: '🛒' },
-    { id: 'stock_qty_report', title: 'Stock Quantity Report', subtitle: 'Detailed In/Out movement & stock balances', icon: '📊' },
-    { id: 'inventory', title: 'Inventory Valuation', subtitle: 'Master SKU list & real-time valuation', icon: '📦' },
-    { id: 'ledger', title: 'General Ledger', subtitle: 'Account transaction register & drilldowns', icon: '📒' },
-    { id: 'trial', title: 'Trial Balance', subtitle: 'Summary of all debit and credit balances', icon: '⚖️' },
-    { id: 'profit_loss', title: 'Profit & Loss', subtitle: 'Comprehensive financial performance statement', icon: '📈' },
-    { id: 'balance_sheet', title: 'Balance Sheet', subtitle: 'Executive financial position statement', icon: '🏛️' },
+    { id: 'sales_report', title: 'Sales Report', subtitle: 'Itemwise & customer sales analytics', icon: ShoppingBag },
+    { id: 'purchase_report', title: 'Purchase Report', subtitle: 'Supplier procurement & itemwise purchases', icon: ShoppingCart },
+    { id: 'stock_qty_report', title: 'Stock Quantity Report', subtitle: 'Detailed In/Out movement & stock balances', icon: BarChart2 },
+    { id: 'inventory', title: 'Inventory Valuation', subtitle: 'Master SKU list & real-time valuation', icon: Package },
+    { id: 'ledger', title: 'General Ledger', subtitle: 'Account transaction register & drilldowns', icon: BookOpen },
+    { id: 'trial', title: 'Trial Balance', subtitle: 'Summary of all debit and credit balances', icon: Scale },
+    { id: 'profit_loss', title: 'Profit & Loss', subtitle: 'Comprehensive financial performance statement', icon: TrendingUp },
+    { id: 'balance_sheet', title: 'Balance Sheet', subtitle: 'Executive financial position statement', icon: Building2 },
   ];
 
   return (
@@ -63,7 +73,7 @@ export default function ReportsPage({ onNavigate }) {
                   flexShrink: 0,
                 }}
               >
-                {rep.icon}
+                <rep.icon size={22} color="#A96841" />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: '600', fontSize: '14px', color: '#1A1716', marginBottom: '3px' }}>

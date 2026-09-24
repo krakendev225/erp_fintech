@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Plus, Save, Printer, X, BookOpen } from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 import AccountSelect from '../../components/forms/AccountSelect';
 import { useAccounts } from '../../context/AccountContext';
@@ -232,13 +233,15 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
       <Panel title="Receipt Voucher (RV)">
         {isViewingSaved && (
           <div className="erp-tip-banner" style={{ background: '#FAF2EC', borderColor: '#E7D5C7', color: '#A96841', marginBottom: '14px' }}>
-            <div>📖 Loaded Saved Receipt Voucher: <strong>{voucherNoPreview}</strong></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <BookOpen size={14} /> Loaded Saved Receipt Voucher: <strong>{voucherNoPreview}</strong>
+            </div>
             <button
               className="erp-btn-secondary"
               onClick={handleClear}
               style={{ fontSize: '11px', padding: '4px 10px' }}
             >
-              ➕ Create New Receipt Voucher
+              <Plus size={13} /> Create New Receipt Voucher
             </button>
           </div>
         )}
@@ -387,7 +390,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
                         title="Delete line"
                         style={{ padding: '4px 8px', color: '#EF4444' }}
                       >
-                        ✕
+                        <X size={14} />
                       </button>
                     </td>
                   </tr>
@@ -398,7 +401,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
 
           <div style={{ marginTop: '12px' }}>
             <button className="erp-btn-secondary" onClick={handleAddLine}>
-              ➕ Add Row
+              <Plus size={14} /> Add Row
             </button>
           </div>
         </div>
@@ -426,7 +429,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
         {/* Action Buttons */}
         <div style={{ display: 'flex', gap: '8px' }}>
           <button className="erp-btn-primary" onClick={handleSave}>
-            💾 Save Receipt Voucher
+            <Save size={14} /> Save Receipt Voucher
           </button>
           <button className="erp-btn-secondary" onClick={handleClear}>
             Clear Form
@@ -435,7 +438,7 @@ export default function ReceiptVoucherPage({ targetVoucherNo }) {
             className="erp-btn-secondary"
             onClick={() => alert(`Print receipt ${voucherNoPreview}...`)}
           >
-            🖨️ Print
+            <Printer size={14} /> Print
           </button>
         </div>
       </Panel>

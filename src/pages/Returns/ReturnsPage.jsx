@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ShoppingCart, ShoppingBag } from 'lucide-react';
 import PurchaseReturnView from './PurchaseReturnView';
 import SalesReturnView from './SalesReturnView';
 
@@ -23,16 +24,16 @@ export default function ReturnsPage({ defaultTab = 'purchase', targetVoucherNo }
         <button
           className={activeTab === 'purchase' ? 'erp-btn-primary' : 'erp-btn-secondary'}
           onClick={() => setActiveTab('purchase')}
-          style={{ padding: '8px 18px', fontSize: '13px' }}
+          style={{ padding: '8px 18px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
-          🛒 Purchase Return (PRT)
+          <ShoppingCart size={14} /> Purchase Return (PRT)
         </button>
         <button
           className={activeTab === 'sales' ? 'erp-btn-primary' : 'erp-btn-secondary'}
           onClick={() => setActiveTab('sales')}
-          style={{ padding: '8px 18px', fontSize: '13px' }}
+          style={{ padding: '8px 18px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
-          🛍️ Sales Return (SRT)
+          <ShoppingBag size={14} /> Sales Return (SRT)
         </button>
       </div>
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { BarChart2, RotateCcw, Printer, LogOut } from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 import { reportsApi } from '../../api/reports.js';
 import { calculateStockQuantityReport } from '../../utils/stockQuantityReportHelper.js';
@@ -146,35 +147,35 @@ export default function StockQuantityReportPage({ onNavigate }) {
               onClick={handleDisplay}
               title="Apply filters and display"
             >
-              📊 Display
+              <BarChart2 size={14} /> Display
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handleRefresh}
               title="Refresh report data"
             >
-              🔄 Refresh
+              <RotateCcw size={14} /> Refresh
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handlePrintRep}
               title="Print Stock Quantity Report"
             >
-              🖨️ Print Rep
+              <Printer size={14} /> Print Rep
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handlePrintList}
               title="Print Stock List"
             >
-              🖨️ Print List
+              <Printer size={14} /> Print List
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handleExit}
               title="Exit to Dashboard"
             >
-              🚪 Exit
+              <LogOut size={14} /> Exit
             </button>
           </div>
         </div>

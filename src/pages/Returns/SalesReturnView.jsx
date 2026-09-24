@@ -1,4 +1,16 @@
 import { useState, useEffect } from 'react';
+import {
+  Plus,
+  Save,
+  RotateCcw,
+  Search,
+  Printer,
+  SkipBack,
+  ChevronLeft,
+  ChevronRight,
+  SkipForward,
+  X,
+} from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 import { getCustomerBalance, loadSalesInvoices } from '../../storage/salesInvoiceStorage.js';
 import { useAccounts } from '../../context/AccountContext';
@@ -526,7 +538,7 @@ export default function SalesReturnView({ targetVoucherNo }) {
                               title="Remove line"
                               style={{ padding: '4px 8px', color: '#EF4444' }}
                             >
-                              ✕
+                              <X size={14} />
                             </button>
                           </td>
                         )}
@@ -562,7 +574,7 @@ export default function SalesReturnView({ targetVoucherNo }) {
               onClick={() => initNewReturn()}
               disabled={formMode === 'ADD'}
             >
-              📄 Add
+              <Plus size={14} /> Add
             </button>
             <button
               className="erp-btn-primary"
@@ -570,7 +582,7 @@ export default function SalesReturnView({ targetVoucherNo }) {
               onClick={handleSave}
               disabled={isReadOnly}
             >
-              💾 Save
+              <Save size={14} /> Save
             </button>
             <button
               className="erp-btn-secondary"
@@ -578,21 +590,21 @@ export default function SalesReturnView({ targetVoucherNo }) {
               onClick={handleCancel}
               disabled={isReadOnly && formMode !== 'ADD'}
             >
-              ↩ Cancel
+              <RotateCcw size={14} /> Cancel
             </button>
             <button
               className="erp-btn-secondary"
               style={{ width: '100%', justifyContent: 'center' }}
               onClick={handleFind}
             >
-              🔍 Find
+              <Search size={14} /> Find
             </button>
             <button
               className="erp-btn-secondary"
               style={{ width: '100%', justifyContent: 'center' }}
               onClick={() => window.print()}
             >
-              🖨️ Print
+              <Printer size={14} /> Print
             </button>
 
             <div style={{ margin: '8px 0', borderTop: '1px solid #E7E3DC' }}></div>

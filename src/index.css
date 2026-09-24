@@ -2,67 +2,81 @@
 
 :root {
   /* ==========================================================================
-     Pehnawa Luxury Apparel ERP - Calibrated Design Tokens
+     Pehnawa ERP - Standardized Global Color & Design System
      ========================================================================== */
 
-  /* Canvas & Structural Backgrounds */
-  --bg-canvas: #F3EFEA;
+  --page-bg: #F5F3EF;
+  --surface: #FFFFFF;
+  --surface-muted: #F3F1ED;
+
+  --text-primary: #171717;
+  --text-secondary: #625E58;
+  --text-muted: #817B73;
+
+  --border: #E2DDD5;
+  --border-strong: #D5CFC6;
+
+  --table-header: #F0EDE7;
+
+  --accent: #A9653F;
+  --accent-soft: #F5E9E1;
+
+  --success: #3F7D55;
+  --success-soft: #EDF6EF;
+
+  --danger: #C84C4C;
+  --danger-soft: #FCEEEE;
+
+  --warning: #A97832;
+  --warning-soft: #FBF4E7;
+
+  /* System Mapping Aliases */
+  --bg-canvas: var(--page-bg);
   --bg-sidebar: #1C1614;
   --bg-sidebar-elevated: #261F1D;
   --bg-sidebar-hover: rgba(255, 255, 255, 0.05);
   --bg-sidebar-active: rgba(255, 255, 255, 0.09);
-  --bg-surface: #FFFFFF;
-  --bg-subtle: #EBE5DC;
-  --bg-subtle-hover: #E0D8CD;
+  --bg-surface: var(--surface);
+  --bg-subtle: var(--surface-muted);
+  --bg-subtle-hover: #EAE6DF;
   --bg-input: #FFFFFF;
-  --bg-input-readonly: #ECE7DF;
+  --bg-input-readonly: #F1EEE9;
 
   /* Borders & Dividers */
-  --border-subtle: #DCD4C8;
-  --border-subtle-light: #E8E2D7;
+  --border-subtle: var(--border);
+  --border-subtle-light: #E8E4DD;
   --border-sidebar: rgba(255, 255, 255, 0.08);
-  --border-focus: #C27A4E;
+  --border-focus: var(--accent);
 
-  /* Primary Accent & Brand (Warm Saddle Leather / Terracotta) */
-  --primary: #C27A4E;
-  --primary-hover: #A96841;
-  --primary-active: #8F5432;
-  --primary-light: #FAF2EC;
-  --primary-glow: rgba(194, 122, 78, 0.15);
+  /* Primary Accent & Brand */
+  --primary: var(--accent);
+  --primary-hover: #8F5432;
+  --primary-active: #784326;
+  --primary-light: var(--accent-soft);
+  --primary-glow: rgba(169, 101, 63, 0.10);
 
   /* Status Colors */
-  --success: #15803D;
-  --success-bg: #ECFDF5;
-  --success-border: #A7F3D0;
-  --danger: #DC2626;
-  --danger-bg: #FEF2F2;
-  --danger-border: #FECACA;
-  --warning: #D97706;
-  --warning-bg: #FFFBEB;
-  --warning-border: #FDE68A;
-  --info: #2563EB;
-  --info-bg: #EFF6FF;
-  --info-border: #BFDBFE;
+  --success-bg: var(--success-soft);
+  --success-border: #BCE2C7;
+  --danger-bg: var(--danger-soft);
+  --danger-border: #F0CACA;
+  --warning-bg: var(--warning-soft);
+  --warning-border: #F0DCB8;
 
   /* Typography / Text Hierarchy */
-  --text-heading: #141110;
-  --text-body: #332D29;
-  --text-muted: #68605A;
-  --text-sidebar-title: #FFFFFF;
-  --text-sidebar-muted: rgba(255, 255, 255, 0.45);
-  --text-sidebar-link: rgba(255, 255, 255, 0.85);
-  --text-sidebar-active: #FFFFFF;
+  --text-heading: var(--text-primary);
+  --text-body: #252321;
 
   /* Geometry & Shadows */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 8px;
+  --radius-md: 7px;
   --radius-lg: 10px;
-  --radius-xl: 12px;
-  --shadow-subtle: 0 1px 2px rgba(28, 22, 20, 0.05);
-  --shadow-card: 0 1px 4px rgba(28, 22, 20, 0.06), 0 1px 2px rgba(28, 22, 20, 0.04);
-  --shadow-dropdown: 0 10px 25px -5px rgba(28, 22, 20, 0.12), 0 8px 10px -6px rgba(28, 22, 20, 0.08);
-  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  --radius-xl: 10px;
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.03);
+  --shadow-dropdown: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 
   /* Font */
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -1822,36 +1836,39 @@ html, body {
 .erp-filter-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-heading);
+  color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .erp-filter-input,
 .erp-filter-select {
   background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 7px 10px;
-  font-size: 12.5px;
-  color: var(--text-heading);
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--text-body);
   outline: none;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
   font-family: inherit;
   width: 100%;
 }
 
 .erp-filter-input:focus,
 .erp-filter-select:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-glow);
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(169, 101, 63, 0.10) !important;
 }
 
 .erp-filter-readonly {
   background: var(--bg-input-readonly) !important;
-  color: var(--text-muted) !important;
-  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-secondary) !important;
+  border: 1px solid #E0DBD3 !important;
+  font-weight: 500;
   cursor: not-allowed;
+  opacity: 1;
 }
 
 /* Informational & Tip Banners */
@@ -1860,8 +1877,8 @@ html, body {
   justify-content: space-between;
   align-items: center;
   padding: 8px 14px;
-  background: var(--primary-light);
-  border: 1px solid rgba(194, 122, 78, 0.25);
+  background: var(--accent-soft);
+  border: 1px solid rgba(169, 101, 63, 0.2);
   border-radius: var(--radius-md);
   margin-bottom: 12px;
   font-size: 11.5px;
@@ -1869,14 +1886,14 @@ html, body {
 }
 
 .erp-tip-banner b {
-  color: var(--primary);
+  color: var(--accent);
 }
 
 /* Primary Action Buttons */
 .erp-btn-primary {
-  background: #1C1614;
-  color: #FFFFFF;
-  border: 1px solid #1C1614;
+  background: #171717 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #171717 !important;
   font-weight: 600;
   padding: 6.5px 14px;
   border-radius: var(--radius-md);
@@ -1892,15 +1909,15 @@ html, body {
 }
 
 .erp-btn-primary:hover {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #FFFFFF;
+  background: #2D2D2D !important;
+  border-color: #2D2D2D !important;
+  color: #FFFFFF !important;
 }
 
 .erp-btn-secondary {
-  background: var(--bg-subtle);
-  color: var(--text-body);
-  border: 1px solid var(--border-subtle);
+  background: #FFFFFF !important;
+  color: #292725 !important;
+  border: 1px solid #D9D3CA !important;
   font-weight: 600;
   padding: 6.5px 12px;
   border-radius: var(--radius-md);
@@ -1915,9 +1932,21 @@ html, body {
 }
 
 .erp-btn-secondary:hover {
-  background: var(--bg-subtle-hover);
-  color: var(--text-heading);
-  border-color: #D3CDC4;
+  background: #F5F3EF !important;
+  color: #171717 !important;
+  border-color: #C5BFB5 !important;
+}
+
+.erp-btn-secondary.danger {
+  background: #FCEEEE !important;
+  color: #B63F3F !important;
+  border: 1px solid #F0CACA !important;
+}
+
+.erp-btn-secondary.danger:hover {
+  background: #FADCDC !important;
+  color: #9B2C2C !important;
+  border-color: #E6B5B5 !important;
 }
 
 /* Table Enhancements */
@@ -1928,33 +1957,33 @@ html, body {
 }
 
 .erp-table thead tr {
-  background: var(--bg-subtle);
-  color: var(--text-heading);
-  border-bottom: 1px solid var(--border-subtle);
+  background: var(--table-header);
+  color: #4F4B46;
+  border-bottom: 1px solid var(--border);
 }
 
 .erp-table th {
   padding: 10px 12px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 650;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-heading);
+  letter-spacing: 0.03em;
+  color: #4F4B46;
 }
 
 .erp-table td {
   padding: 9px 12px;
-  border-bottom: 1px solid var(--border-subtle-light);
+  border-bottom: 1px solid #E8E4DD;
   font-size: 12.5px;
   color: var(--text-body);
 }
 
 .erp-table tbody tr:hover {
-  background-color: var(--bg-subtle);
+  background-color: #FAF8F5;
 }
 
 .erp-table tbody tr.selected {
-  background-color: var(--primary-light) !important;
+  background-color: var(--accent-soft) !important;
 }
 
 .erp-table .num-cell {
@@ -1964,9 +1993,9 @@ html, body {
 }
 
 .erp-type-badge {
-  background: var(--primary-light);
-  color: var(--primary);
-  border: 1px solid rgba(194, 122, 78, 0.25);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(169, 101, 63, 0.2);
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   font-size: 10px;
@@ -1977,7 +2006,7 @@ html, body {
 
 .erp-voucher-link {
   font-weight: 600;
-  color: var(--primary);
+  color: var(--accent);
   text-decoration: none;
   cursor: pointer;
 }
@@ -1993,16 +2022,16 @@ html, body {
   justify-content: space-between;
   align-items: center;
   padding: 12px 18px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   margin-top: 14px;
   box-shadow: var(--shadow-subtle);
 }
 
 .erp-summary-pill {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 4px 12px;
   font-variant-numeric: tabular-nums;

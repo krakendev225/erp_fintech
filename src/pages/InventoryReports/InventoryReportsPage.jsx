@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { RotateCcw, Printer, LogOut } from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 import {
   syncStockFromPostgres,
@@ -82,14 +83,14 @@ export default function InventoryReportsPage({ onNavigate }) {
               onClick={loadData}
               title="Refresh inventory"
             >
-              🔄 Refresh
+              <RotateCcw size={14} /> Refresh
             </button>
             <button
               className="erp-btn-secondary"
               onClick={() => window.print()}
               title="Print Inventory"
             >
-              🖨️ Print
+              <Printer size={14} /> Print
             </button>
             {onNavigate && (
               <button
@@ -97,7 +98,7 @@ export default function InventoryReportsPage({ onNavigate }) {
                 onClick={() => onNavigate('main')}
                 title="Exit to Dashboard"
               >
-                🚪 Exit
+                <LogOut size={14} /> Exit
               </button>
             )}
           </div>

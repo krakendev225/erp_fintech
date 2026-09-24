@@ -5,6 +5,11 @@ import {
   Plus,
   Trash2,
   X,
+  Save,
+  Edit,
+  Printer,
+  Download,
+  LogOut,
 } from 'lucide-react';
 import {
   loadStockCategories,
@@ -473,7 +478,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
                     onClick={() => handleSelectCategory(cat.id)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{cat.code || cat.id}</td>
+                    <td style={{ fontWeight: '600', color: '#A9653F' }}>{cat.code || cat.id}</td>
                     <td>{cat.name}</td>
                     <td style={{ textAlign: 'center' }}>
                       <button
@@ -523,7 +528,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
                     onClick={() => handleSelectSubCategory(sub.id)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{sub.code || sub.id}</td>
+                    <td style={{ fontWeight: '600', color: '#A9653F' }}>{sub.code || sub.id}</td>
                     <td>{sub.name}</td>
                     <td style={{ textAlign: 'center' }}>
                       <button
@@ -563,7 +568,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
                     onClick={() => handleSelectItem(it)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{it.itemCode || it.id}</td>
+                    <td style={{ fontWeight: '600', color: '#A9653F' }}>{it.itemCode || it.id}</td>
                     <td>{it.itemName}</td>
                   </tr>
                 ))}
@@ -718,11 +723,11 @@ export default function ChartOfStocksPage({ onNavigate }) {
         <div className="stock-action-group">
           {formMode === 'VIEW' ? (
             <button className="erp-btn-primary" onClick={handleStartAdd}>
-              ➕ New
+              <Plus size={14} /> New
             </button>
           ) : (
             <button className="erp-btn-primary" onClick={handleSave}>
-              💾 Save
+              <Save size={14} /> Save
             </button>
           )}
 
@@ -731,7 +736,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
             onClick={handleStartEdit}
             disabled={!selectedItem || formMode !== 'VIEW'}
           >
-            ✏️ Edit
+            <Edit size={14} /> Edit
           </button>
 
           <button
@@ -739,14 +744,14 @@ export default function ChartOfStocksPage({ onNavigate }) {
             onClick={handleDelete}
             disabled={!selectedItem || formMode !== 'VIEW'}
           >
-            🗑️ Delete
+            <Trash2 size={14} /> Delete
           </button>
 
           <button
             className="erp-btn-secondary"
             onClick={handleCancel}
           >
-            🔄 Clear
+            <RotateCcw size={14} /> Clear
           </button>
         </div>
 
@@ -755,21 +760,21 @@ export default function ChartOfStocksPage({ onNavigate }) {
             className="erp-btn-secondary"
             onClick={() => window.print()}
           >
-            🖨️ Print
+            <Printer size={14} /> Print
           </button>
 
           <button
             className="erp-btn-secondary"
             onClick={() => alert('Exporting Chart of Stock data...')}
           >
-            📥 Export
+            <Download size={14} /> Export
           </button>
 
           <button
             className="erp-btn-secondary"
             onClick={handleClose}
           >
-            ✕ Close
+            <X size={14} /> Close
           </button>
         </div>
       </div>
@@ -781,10 +786,10 @@ export default function ChartOfStocksPage({ onNavigate }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>Add New Stock Category</h3>
               <button
-                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: '#625E58' }}
                 onClick={() => setShowAddCatModal(false)}
               >
-                ✕
+                <X size={16} />
               </button>
             </div>
             {catModalError && (
@@ -823,10 +828,10 @@ export default function ChartOfStocksPage({ onNavigate }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>Add New Sub Category</h3>
               <button
-                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: '#625E58' }}
                 onClick={() => setShowAddSubCatModal(false)}
               >
-                ✕
+                <X size={16} />
               </button>
             </div>
             {subCatModalError && (

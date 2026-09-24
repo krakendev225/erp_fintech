@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { BarChart2, RotateCcw, Printer, LogOut } from 'lucide-react';
 import Panel from '../../components/ui/Panel';
 import { reportsApi } from '../../api/reports.js';
 import { filterAndSortPurchaseReport } from '../../utils/purchaseReportHelper.js';
@@ -153,28 +154,28 @@ export default function PurchaseReportPage({ onNavigate }) {
               onClick={handleDisplay}
               title="Apply filters and display"
             >
-              📊 Display
+              <BarChart2 size={14} /> Display
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handleRefresh}
               title="Refresh report data"
             >
-              🔄 Refresh
+              <RotateCcw size={14} /> Refresh
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handlePrint}
               title="Print Purchase Report"
             >
-              🖨️ Print
+              <Printer size={14} /> Print
             </button>
             <button
               className="erp-btn-secondary"
               onClick={handleExit}
               title="Exit to Dashboard"
             >
-              🚪 Exit
+              <LogOut size={14} /> Exit
             </button>
           </div>
         </div>
