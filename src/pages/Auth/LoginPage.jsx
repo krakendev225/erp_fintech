@@ -31,38 +31,67 @@ export default function LoginPage() {
   return (
     <div
       style={{
+        position: 'relative',
         minHeight: '100vh',
+        width: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#F5F3F0',
+        overflow: 'hidden',
         fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
       }}
     >
+      {/* Blurred Background Image */}
       <div
         style={{
+          position: 'absolute',
+          top: -20,
+          left: -20,
+          right: -20,
+          bottom: -20,
+          backgroundImage: 'url(/assets/login-bg.png), url(/assets/login-bg.jpg.png)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          filter: 'blur(12px) brightness(0.92)',
+          zIndex: 0,
+        }}
+      />
+
+      {/* Semi-transparent Overlay */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundColor: 'rgba(245, 243, 240, 0.35)',
+          zIndex: 1,
+        }}
+      />
+
+      {/* Login Form Card */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 2,
           width: '100%',
           maxWidth: '400px',
           backgroundColor: '#FFFFFF',
           borderRadius: '12px',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
           padding: '32px 28px',
           border: '1px solid #E5DFD9',
         }}
       >
         {/* Logo / Header */}
         <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <div
-            style={{
-              fontSize: '24px',
-              fontWeight: '700',
-              color: '#1A1716',
-              letterSpacing: '-0.5px',
-              marginBottom: '4px',
+          <img
+            src="/assets/logo-full.png"
+            alt="PEHNAWA ERP"
+            onError={(e) => {
+              e.target.onerror = null;
+              e.target.src = '/assets/logo-full.png.png';
             }}
-          >
-            PEHNAWA ERP
-          </div>
+            style={{ maxHeight: '56px', maxWidth: '100%', objectFit: 'contain', marginBottom: '8px' }}
+          />
           <div style={{ fontSize: '13px', color: '#665F5B', fontWeight: '500' }}>
             Production Hardened Financial Suite
           </div>
@@ -207,13 +236,14 @@ export default function LoginPage() {
           style={{
             marginTop: '24px',
             textAlign: 'center',
-            fontSize: '11px',
+            fontSize: '12px',
+            fontWeight: '500',
             color: '#88807B',
             borderTop: '1px solid #E5DFD9',
             paddingTop: '16px',
           }}
         >
-          Protected by PostgreSQL Server-Authoritative Identity
+          Developed by BytePrism
         </div>
       </div>
     </div>

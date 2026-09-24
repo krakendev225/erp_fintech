@@ -38,7 +38,15 @@ export default function Sidebar({
       {/* Brand Header */}
       <div className="brand">
         <div className="brand-icon-box" title="Pehnawa Luxury Apparel">
-          <Shirt size={20} strokeWidth={2.2} />
+          <img
+            src="/assets/logo-icon.png"
+            alt="Pehnawa Logo"
+            onError={(e) => {
+              e.target.onerror = null;
+              e.target.src = '/assets/logo-icon.png.png';
+            }}
+            style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+          />
         </div>
         <div className="brand-info">
           <b>PEHNAWA</b>
