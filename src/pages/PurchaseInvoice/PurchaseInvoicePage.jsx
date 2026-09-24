@@ -104,6 +104,24 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
     }
   }, [supplierAccountId, invoices]);
 
+  // Auto-select default accounts when accounts finish loading in ADD mode
+  useEffect(() => {
+    if (formMode === 'ADD') {
+      if (!purchaseAccountId) {
+        const pAccs = getPurchaseAccounts();
+        if (pAccs.length > 0) {
+          setPurchaseAccountId(pAccs[0].id);
+        }
+      }
+      if (!supplierAccountId) {
+        const sAccs = getSupplierAccounts();
+        if (sAccs.length > 0) {
+          setSupplierAccountId(sAccs[0].id);
+        }
+      }
+    }
+  }, [formMode, purchaseAccountId, supplierAccountId, accounts, getPurchaseAccounts, getSupplierAccounts]);
+
   const initNewInvoice = (defaultPurchAccId, defaultSuppAccId) => {
     const pAccs = getPurchaseAccounts();
     const sAccs = getSupplierAccounts();

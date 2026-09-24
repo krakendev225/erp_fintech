@@ -106,6 +106,24 @@ export default function SalesInvoicePage({ targetVoucherNo }) {
     }
   }, [customerAccountId, invoices]);
 
+  // Auto-select default accounts when accounts finish loading in ADD mode
+  useEffect(() => {
+    if (formMode === 'ADD') {
+      if (!salesAccountId) {
+        const sAccs = getSalesAccounts();
+        if (sAccs.length > 0) {
+          setSalesAccountId(sAccs[0].id);
+        }
+      }
+      if (!customerAccountId) {
+        const cAccs = getCustomerAccounts();
+        if (cAccs.length > 0) {
+          setCustomerAccountId(cAccs[0].id);
+        }
+      }
+    }
+  }, [formMode, salesAccountId, customerAccountId, accounts, getSalesAccounts, getCustomerAccounts]);
+
   const initNewInvoice = (defaultSalesAccId, defaultCustAccId) => {
     const sAccs = getSalesAccounts();
     const cAccs = getCustomerAccounts();

@@ -7,6 +7,7 @@ export default function AccountSelect({
   getValidAccounts,
   placeholder = '-- Select Account --',
   emptyMessage = 'No valid accounts available.',
+  loadingMessage,
   disabled = false,
   className = 'erp-filter-select',
   style = {},
@@ -24,6 +25,16 @@ export default function AccountSelect({
     validAccounts = transactionalAccounts;
   }
 
+  // Derive explicit loading message so it never displays emptyMessage when loading is true
+  let derivedLoadingMessage = loadingMessage;
+  if (!derivedLoadingMessage) {
+    if (emptyMessage && emptyMessage.startsWith('No valid ')) {
+      derivedLoadingMessage = emptyMessage.replace('No valid ', 'Loading ').replace(' available.', '...');
+    } else {
+      derivedLoadingMessage = 'Loading accounts...';
+    }
+  }
+
   if (loading) {
     return (
       <select
@@ -33,7 +44,7 @@ export default function AccountSelect({
         name={name}
         {...props}
       >
-        <option value="">Loading accounts...</option>
+        <option value="">{derivedLoadingMessage}</option>
       </select>
     );
   }
