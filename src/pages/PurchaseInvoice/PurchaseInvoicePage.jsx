@@ -155,8 +155,10 @@ export default function PurchaseInvoicePage({ targetVoucherNo }) {
     setVoucherDate(inv.voucherDate);
     setDueDate(inv.dueDate);
     setBillNo(inv.billNo || '');
-    setPurchaseAccountId(inv.purchaseAccountId);
-    setSupplierAccountId(inv.supplierAccountId);
+    const pAccs = getPurchaseAccounts();
+    const sAccs = getSupplierAccounts();
+    setPurchaseAccountId(inv.purchaseAccountId || (pAccs.length > 0 ? pAccs[0].id : ''));
+    setSupplierAccountId(inv.supplierAccountId || (sAccs.length > 0 ? sAccs[0].id : ''));
     setDescription(inv.description || '');
     setLines(
       inv.lines.map((l) => ({

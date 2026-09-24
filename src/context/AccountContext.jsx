@@ -47,8 +47,13 @@ export function AccountProvider({ children }) {
 
   // Filter only active transactional accounts (with fallback to COA storage if API accounts list is empty)
   const transactionalAccounts = useMemo(() => {
-    if (accounts.length > 0) {
-      return accounts.filter((acc) => acc.level === 'TRANSACTIONAL' && acc.isActive !== false);
+    const activeFromAccounts = accounts.filter((acc) => {
+      const level = String(acc.level || '').toUpperCase();
+      const active = acc.isActive !== false;
+      return level === 'TRANSACTIONAL' && active;
+    });
+    if (activeFromAccounts.length > 0) {
+      return activeFromAccounts;
     }
     const coa = loadCOAData();
     return (coa.transactionalAccounts || []).filter((acc) => acc.isActive !== false);
@@ -57,39 +62,58 @@ export function AccountProvider({ children }) {
   // Contextual Selectors based on authoritative backend rules
   const getPurchaseAccounts = useCallback(() => {
     return transactionalAccounts.filter((t) => {
-      const isPurchaseRole = t.reportRole === 'PURCHASE';
-      const isExpenseType = t.accountType === 'EXPENSE';
-      const isPurchaseCode = t.code.startsWith('52') || t.code.startsWith('521');
-      const isNotReturn = t.reportRole !== 'CONTRA_PURCHASE' && !t.name.toLowerCase().includes('return') && t.code !== '5210002';
-      return (isPurchaseRole || (isExpenseType && isPurchaseCode)) && isNotReturn;
+      const code = String(t.code || '');
+      const name = String(t.name || '').toLowerCase();
+      const role = String(t.reportRole || '').toUpperCase();
+      const type = String(t.accountType || '').toUpperCase();
+
+      const isPurchaseRole = role === 'PURCHASE';
+      const isExpenseType = type === 'EXPENSE' || type === 'COST OF SALES' || type === '52';
+      const isPurchaseCode = code.startsWith('52') || code.startsWith('521');
+      const isNotReturn = role !== 'CONTRA_PURCHASE' && !name.includes('return') && code !== '5210002';
+      return (isPurchaseRole || (isExpenseType && isPurchaseCode) || isPurchaseCode) && isNotReturn;
     });
   }, [transactionalAccounts]);
 
   const getSupplierAccounts = useCallback(() => {
     return transactionalAccounts.filter((t) => {
-      const isLiabilityType = t.accountType === 'LIABILITY' || t.reportRole === 'LIABILITY';
-      const isPayableCode = t.code.startsWith('21') || t.code.startsWith('211');
+      const code = String(t.code || '');
+      const role = String(t.reportRole || '').toUpperCase();
+      const type = String(t.accountType || '').toUpperCase();
+
+      const isLiabilityType = type === 'LIABILITY' || role === 'LIABILITY';
+      const isPayableCode = code.startsWith('21') || code.startsWith('211');
       return isLiabilityType || isPayableCode;
     });
   }, [transactionalAccounts]);
 
   const getSalesAccounts = useCallback(() => {
     return transactionalAccounts.filter((t) => {
-      const isRevenueRole = t.reportRole === 'REVENUE';
-      const isIncomeType = t.accountType === 'INCOME';
-      const isSalesCode = t.code.startsWith('41') || t.code.startsWith('411');
-      const isNotReturn = t.reportRole !== 'CONTRA_REVENUE' && !t.name.toLowerCase().includes('return') && t.code !== '4110002';
-      return (isRevenueRole || (isIncomeType && isSalesCode)) && isNotReturn;
+      const code = String(t.code || '');
+      const name = String(t.name || '').toLowerCase();
+      const role = String(t.reportRole || '').toUpperCase();
+      const type = String(t.accountType || '').toUpperCase();
+
+      const isRevenueRole = role === 'REVENUE';
+      const isIncomeType = type === 'INCOME' || type === 'REVENUE' || type === '41';
+      const isSalesCode = code.startsWith('41') || code.startsWith('411');
+      const isNotReturn = role !== 'CONTRA_REVENUE' && !name.includes('return') && code !== '4110002';
+      return (isRevenueRole || (isIncomeType && isSalesCode) || isSalesCode) && isNotReturn;
     });
   }, [transactionalAccounts]);
 
   const getCustomerAccounts = useCallback(() => {
     return transactionalAccounts.filter((t) => {
-      const isReceivablesCode = t.code.startsWith('113');
-      const isAssetType = t.accountType === 'ASSET' || t.reportRole === 'ASSET';
-      const isCustomerName = t.name.toLowerCase().includes('customer') ||
-        t.name.toLowerCase().includes('receivable') ||
-        t.name.toLowerCase().includes('debtor');
+      const code = String(t.code || '');
+      const name = String(t.name || '').toLowerCase();
+      const role = String(t.reportRole || '').toUpperCase();
+      const type = String(t.accountType || '').toUpperCase();
+
+      const isReceivablesCode = code.startsWith('113');
+      const isAssetType = type === 'ASSET' || role === 'ASSET';
+      const isCustomerName = name.includes('customer') ||
+        name.includes('receivable') ||
+        name.includes('debtor');
       return isReceivablesCode || (isAssetType && isCustomerName);
     });
   }, [transactionalAccounts]);
