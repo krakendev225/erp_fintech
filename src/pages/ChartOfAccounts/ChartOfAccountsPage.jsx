@@ -379,27 +379,20 @@ export default function ChartOfAccountsPage({ onNavigate }) {
   return (
     <section className="page active" style={{ padding: '16px' }}>
       {/* Header Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', background: '#FFFFFF', padding: '12px 16px', borderRadius: '8px', border: '1px solid #E7E3DC' }}>
-        <div>
-          <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#1C1614', margin: 0, textTransform: 'uppercase' }}>CHART OF ACCOUNTS</h2>
-          <div style={{ fontSize: '12px', color: '#88807B', marginTop: '2px' }}>COMPANY: Test Company</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', marginBottom: '16px', background: '#FFFFFF', padding: '12px 16px', borderRadius: '8px', border: '1px solid #E7E3DC' }}>
+        <div className="coa-search-wrap">
+          <Search size={14} className="coa-search-icon" />
+          <input
+            type="text"
+            className="coa-search-input"
+            placeholder="Search accounts..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div className="coa-search-wrap">
-            <Search size={14} className="coa-search-icon" />
-            <input
-              type="text"
-              className="coa-search-input"
-              placeholder="Search accounts..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <button className="erp-btn-secondary" onClick={fetchAccounts} title="Refresh Accounts">
-            <RotateCcw size={14} /> Refresh
-          </button>
-        </div>
+        <button className="erp-btn-secondary" onClick={fetchAccounts} title="Refresh Accounts">
+          <RotateCcw size={14} /> Refresh
+        </button>
       </div>
 
       {/* TOP SECTION: 4 TABLES SIDE-BY-SIDE */}

@@ -2925,13 +2925,12 @@ html, body {
 }
 
 .stock-table-container tr.active-row {
-  background-color: #3b82f6 !important;
-  color: #ffffff !important;
+  background-color: #fce8db !important;
   font-weight: 600;
 }
 
 .stock-table-container tr.active-row td {
-  color: #ffffff !important;
+  color: #1c1614 !important;
 }
 
 .stock-grid-middle {

@@ -425,27 +425,20 @@ export default function ChartOfStocksPage({ onNavigate }) {
   return (
     <section className="page active" style={{ padding: '16px' }}>
       {/* Header Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', background: '#FFFFFF', padding: '12px 16px', borderRadius: '8px', border: '1px solid #E7E3DC' }}>
-        <div>
-          <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#1C1614', margin: 0, textTransform: 'uppercase' }}>CHART OF STOCK</h2>
-          <div style={{ fontSize: '12px', color: '#88807B', marginTop: '2px' }}>INVENTORY MASTER</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', marginBottom: '16px', background: '#FFFFFF', padding: '12px 16px', borderRadius: '8px', border: '1px solid #E7E3DC' }}>
+        <div className="coa-search-wrap">
+          <Search size={14} className="coa-search-icon" />
+          <input
+            type="text"
+            className="coa-search-input"
+            placeholder="Search..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div className="coa-search-wrap">
-            <Search size={14} className="coa-search-icon" />
-            <input
-              type="text"
-              className="coa-search-input"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <button className="erp-btn-secondary" onClick={reloadData} title="Refresh Stock Data">
-            <RotateCcw size={14} /> Refresh
-          </button>
-        </div>
+        <button className="erp-btn-secondary" onClick={reloadData} title="Refresh Stock Data">
+          <RotateCcw size={14} /> Refresh
+        </button>
       </div>
 
       {/* TOP SECTION: 3 TABLES SIDE-BY-SIDE WITH CATEGORY/SUBCATEGORY ADD BUTTONS */}
@@ -480,7 +473,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
                     onClick={() => handleSelectCategory(cat.id)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600' }}>{cat.code || cat.id}</td>
+                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{cat.code || cat.id}</td>
                     <td>{cat.name}</td>
                     <td style={{ textAlign: 'center' }}>
                       <button
@@ -530,7 +523,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
                     onClick={() => handleSelectSubCategory(sub.id)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600' }}>{sub.code || sub.id}</td>
+                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{sub.code || sub.id}</td>
                     <td>{sub.name}</td>
                     <td style={{ textAlign: 'center' }}>
                       <button
@@ -570,7 +563,7 @@ export default function ChartOfStocksPage({ onNavigate }) {
                     onClick={() => handleSelectItem(it)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td style={{ fontWeight: '600' }}>{it.itemCode || it.id}</td>
+                    <td style={{ fontWeight: '600', color: '#C27A4E' }}>{it.itemCode || it.id}</td>
                     <td>{it.itemName}</td>
                   </tr>
                 ))}
